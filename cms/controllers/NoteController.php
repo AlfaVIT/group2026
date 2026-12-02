@@ -12,6 +12,7 @@ class NoteController
     // лимиты общие с шаблоном (см. helpers.php): их же знает браузер
     private const MAX_IMAGE = NOTE_MAX_IMAGE;
     private const MAX_AUDIO = NOTE_MAX_AUDIO;
+    private const MAX_PDF = NOTE_MAX_PDF;
     private const MAX_FILES = NOTE_MAX_FILES;
 
     /** mime => [kind, extension] */
@@ -28,6 +29,7 @@ class NoteController
         'audio/x-m4a' => ['audio', 'm4a'],
         'audio/wav'  => ['audio', 'wav'],
         'audio/x-wav' => ['audio', 'wav'],
+        'application/pdf' => ['pdf', 'pdf'],
     ];
 
     private const MIME_BY_EXT = [
@@ -40,6 +42,7 @@ class NoteController
         'mp3'  => 'audio/mpeg',
         'm4a'  => 'audio/mp4',
         'wav'  => 'audio/wav',
+        'pdf'  => 'application/pdf',
     ];
 
     private static function dir(): string
@@ -186,8 +189,7 @@ class NoteController
         redirect($back);
     }
 
-    /** Отдача файла конспекта с проверкой доступа (личный конспект — только автору). */
-    public function file(): void
+    /** Отдача файла конспекта с проверкой доступа (личный конспект — только автору). */    public function file(): void
     {
         $id = (int)($_GET['id'] ?? 0);
         $file = Db::fetch(
@@ -213,7 +215,7 @@ class NoteController
         $mime = self::MIME_BY_EXT[$ext] ?? 'application/octet-stream';
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . filesize($path));
-        header('Content-Disposition: inline; filename="' . $ext . '"');
+        header('Content-Disposition: inline; filename="note-' . (int)$file['id'] . '.' . $ext . '"');
         header('Cache-Control: private, max-age=3600');
         header('X-Content-Type-Options: nosniff');
         readfile($path);
@@ -224,7 +226,6 @@ class NoteController
     private function collectUploads(array &$errors): array
     {
         $out = [];
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
         foreach (['files', 'audio'] as $field) {
             if (empty($_FILES[$field]) || !isset($_FILES[$field]['name'])) {
                 continue;
@@ -246,22 +247,70 @@ class NoteController
                     $errors[] = 'Не удалось загрузить файл (код ' . (int)$err . ')';
                     continue;
                 }
-                $tmp = (string)($tmps[$i] ?? '');
-                $size = (int)($sizes[$i] ?? 0);
-                $mime = (string)finfo_file($finfo, $tmp);
-                if (!isset(self::TYPES[$mime])) {
-                    $errors[] = 'Неподдерживаемый тип файла: ' . e($mime);
+                $detected = self::detectUpload(
+                    (string)($tmps[$i] ?? ''),
+                    (int)($sizes[$i] ?? 0)
+                );
+                if (isset($detected['error'])) {
+                    $errors[] = $detected['error'];
                     continue;
                 }
-                [$kind, $ext] = self::TYPES[$mime];
-                $max = $kind === 'image' ? self::MAX_IMAGE : self::MAX_AUDIO;
-                if ($size > $max) {
-                    $errors[] = 'Файл больше ' . human_size($max);
-                    continue;
-                }
-                $out[] = ['tmp' => $tmp, 'kind' => $kind, 'ext' => $ext];
+                $out[] = [
+                    'tmp' => (string)($tmps[$i] ?? ''),
+                    'kind' => $detected['kind'],
+                    'ext' => $detected['ext'],
+                ];
             }
         }
         return $out;
+    }
+
+    /**
+     * Определяет вид и расширение загруженного файла (или причину отказа).
+     *
+     * PDF проверяем дважды: по MIME (finfo) и по сигнатуре «%PDF-» — так
+     * переименованный файл или подмена типа не пройдут.
+     *
+     * @return array{kind: string, ext: string}|array{error: string}
+     */
+    public static function detectUpload(string $tmp, int $size): array
+    {
+        if ($tmp === '' || !is_file($tmp)) {
+            return ['error' => 'Файл не загружен'];
+        }
+        $mime = (string)finfo_file(finfo_open(FILEINFO_MIME_TYPE), $tmp);
+        if (!isset(self::TYPES[$mime])) {
+            return ['error' => 'Неподдерживаемый тип файла: ' . $mime];
+        }
+        [$kind, $ext] = self::TYPES[$mime];
+        if ($kind === 'pdf' && !self::looksLikePdf($tmp)) {
+            return ['error' => 'Файл не является PDF'];
+        }
+        $max = self::maxSizeFor($kind);
+        if ($size > $max) {
+            return ['error' => 'Файл больше ' . human_size($max)];
+        }
+        return ['kind' => $kind, 'ext' => $ext];
+    }
+
+    /** Сигнатура PDF в начале файла: «%PDF-» (допускаем небольшой мусор до неё). */
+    private static function looksLikePdf(string $path): bool
+    {
+        $fh = @fopen($path, 'rb');
+        if ($fh === false) {
+            return false;
+        }
+        $head = (string)fread($fh, 1024);
+        fclose($fh);
+        return strpos($head, '%PDF-') !== false;
+    }
+
+    private static function maxSizeFor(string $kind): int
+    {
+        return match ($kind) {
+            'image' => self::MAX_IMAGE,
+            'pdf'   => self::MAX_PDF,
+            default => self::MAX_AUDIO,
+        };
     }
 }

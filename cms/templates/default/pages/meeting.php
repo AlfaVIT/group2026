@@ -194,6 +194,11 @@ foreach ($attendance as $a) {
                                                 <img src="<?= e(url('note_file', ['id' => (int)$f['id']])) ?>"
                                                      alt="Изображение конспекта" loading="lazy">
                                             </a>
+                                        <?php elseif ($f['kind'] === 'pdf'): ?>
+                                            <a class="cms-note-pdf" href="<?= e(url('note_file', ['id' => (int)$f['id']])) ?>"
+                                               target="_blank" rel="noopener" title="Открыть PDF">
+                                                <?= ui_icon('file') ?><span>PDF</span>
+                                            </a>
                                         <?php else: ?>
                                             <audio class="cms-note-audio" controls preload="none"
                                                    src="<?= e(url('note_file', ['id' => (int)$f['id']])) ?>"></audio>
@@ -210,12 +215,13 @@ foreach ($attendance as $a) {
 
                         <div class="row g-3 align-items-end">
                             <div class="col-md-6">
-                                <label class="form-label small" for="note_files">Изображения и звук</label>
+                                <label class="form-label small" for="note_files">Изображения, PDF и звук</label>
                                 <input class="form-control form-control-sm" type="file" id="note_files" name="files[]"
-                                       accept="image/*,audio/*" multiple
+                                       accept="image/*,audio/*,application/pdf,.pdf" multiple
                                        data-max-image="<?= (int)NOTE_MAX_IMAGE ?>"
-                                       data-max-audio="<?= (int)NOTE_MAX_AUDIO ?>">
-                                <div class="form-text">До 5 файлов: изображения до 10 МБ, звук до 25 МБ</div>
+                                       data-max-audio="<?= (int)NOTE_MAX_AUDIO ?>"
+                                       data-max-pdf="<?= (int)NOTE_MAX_PDF ?>">
+                                <div class="form-text">До 5 файлов: изображения до 10 МБ, звук и PDF до 25 МБ</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small d-block">Записать звук</label>
@@ -302,6 +308,11 @@ foreach ($attendance as $a) {
                                                data-lightbox="<?= e(url('note_file', ['id' => (int)$f['id']])) ?>">
                                                 <img src="<?= e(url('note_file', ['id' => (int)$f['id']])) ?>"
                                                      alt="Изображение конспекта" loading="lazy">
+                                            </a>
+                                        <?php elseif ($f['kind'] === 'pdf'): ?>
+                                            <a class="cms-note-pdf" href="<?= e(url('note_file', ['id' => (int)$f['id']])) ?>"
+                                               target="_blank" rel="noopener" title="Открыть PDF">
+                                                <?= ui_icon('file') ?><span>PDF</span>
                                             </a>
                                         <?php else: ?>
                                             <audio class="cms-note-audio" controls preload="none"

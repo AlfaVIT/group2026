@@ -538,3 +538,29 @@ body:has(#cms-cookie:not([hidden])) .cms-follow {
         bottom: 8.5rem;
     }
 }
+
+/* PDF-вложение конспекта: компактная карточка-ссылка */
+.cms-note-pdf {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .55rem .8rem;
+    border: 1px solid var(--cms-line, rgba(0, 0, 0, .12));
+    border-radius: .5rem;
+    background: var(--bs-body-bg, #fff);
+    color: inherit;
+    font-size: .9rem;
+    font-weight: 600;
+    text-decoration: none;
+    line-height: 1.1;
+}
+
+.cms-note-pdf:hover,
+.cms-note-pdf:focus {
+    color: inherit;
+    border-color: var(--bs-primary, #0d6efd);
+}
+
+.cms-note-pdf .cms-icon {
+    flex: 0 0 auto;
+}

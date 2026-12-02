@@ -118,16 +118,20 @@
             var input = inputs[i];
             var maxImage = parseInt(input.getAttribute('data-max-image') || '0', 10);
             var maxAudio = parseInt(input.getAttribute('data-max-audio') || '0', 10);
-            if (!maxImage && !maxAudio) {
+            var maxPdf = parseInt(input.getAttribute('data-max-pdf') || '0', 10);
+            if (!maxImage && !maxAudio && !maxPdf) {
                 continue;
             }
             var files = input.files || [];
             for (var j = 0; j < files.length; j++) {
                 var file = files[j];
-                var isImage = (file.type || '').indexOf('image/') === 0;
-                var max = isImage ? maxImage : maxAudio;
+                var type = file.type || '';
+                var isImage = type.indexOf('image/') === 0;
+                var isPdf = type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+                var max = isImage ? maxImage : (isPdf ? maxPdf : maxAudio);
+                var label = isImage ? 'Изображение' : (isPdf ? 'PDF-файл' : 'Аудиозапись');
                 if (max && file.size > max) {
-                    return (isImage ? 'Изображение' : 'Аудиозапись') + ' больше ' + formatBytes(max) +
+                    return label + ' больше ' + formatBytes(max) +
                         '. Сократите запись или выберите файл поменьше';
                 }
             }
