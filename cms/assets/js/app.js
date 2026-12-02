@@ -1118,4 +1118,9 @@
             $types.filter('[value="' + (hour < 12 ? 'liturgy' : 'vespers') + '"]').prop('checked', true);
         });
     });
+
+    // Настройки → «Обслуживание»: время дня включается вместе с флажком дня недели
+    $(document).on('change', '.auto-meetings-table input[type="checkbox"]', function () {
+        $(this).closest('tr').find('.auto-meetings-time').prop('disabled', !this.checked);
+    });
 })(jQuery);

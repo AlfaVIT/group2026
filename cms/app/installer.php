@@ -260,9 +260,8 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_bruteforce', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_days', '[]')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_time', '18:00')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '35')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_schedule', '{}')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '36')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
 
     // ключ шифрования создаётся сразу: без него данные некуда будет перешифровать.
@@ -290,7 +289,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 35) {
+        if ($version >= 36) {
             return;
         }
         if ($version >= 21) {
@@ -308,6 +307,7 @@ function run_migrations(): void
             migrate_v33();
             migrate_v34();
             migrate_v35();
+            migrate_v36();
             return;
         }
 
@@ -467,6 +467,7 @@ function run_migrations(): void
         migrate_v33();
         migrate_v34();
         migrate_v35();
+        migrate_v36();
     } catch (Throwable $e) {
     }
 }
@@ -749,6 +750,36 @@ function migrate_v35(): void
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_time', '18:00')");
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '35')");
     Db::q("UPDATE settings SET value = '35' WHERE key = 'schema_version'");
+}
+
+/**
+ * v36: у каждого дня недели своё время встречи.
+ *
+ * Старое «дни + одно время» превращаем в расписание {день: время}
+ * (по умолчанию 19:00), старые ключи убираем.
+ */
+function migrate_v36(): void
+{
+    $exists = Db::value("SELECT value FROM settings WHERE key = 'meetings_auto_schedule'");
+    if ($exists === null) {
+        $days = json_decode((string)Db::value("SELECT value FROM settings WHERE key = 'meetings_auto_days'"), true);
+        $time = trim((string)(Db::value("SELECT value FROM settings WHERE key = 'meetings_auto_time'") ?? ''));
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+            $time = '19:00';
+        }
+        $schedule = [];
+        foreach (is_array($days) ? $days : [] as $day) {
+            $num = (int)$day;
+            if ($num >= 1 && $num <= 7) {
+                $schedule[$num] = $time;
+            }
+        }
+        ksort($schedule);
+        Db::q("INSERT INTO settings (key, value) VALUES ('meetings_auto_schedule', ?)", [json_encode($schedule)]);
+    }
+    Db::q("DELETE FROM settings WHERE key IN ('meetings_auto_days', 'meetings_auto_time')");
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '36')");
+    Db::q("UPDATE settings SET value = '36' WHERE key = 'schema_version'");
 }
 
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */

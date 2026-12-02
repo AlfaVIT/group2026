@@ -270,8 +270,9 @@ if ($canViewStats ?? false) {
     <?php
     $canAuto = $canAutoMeetings ?? Auth::can('manage_auto_meetings');
     $auto = $autoMeetings ?? [];
-    $autoDays = is_array($auto['days'] ?? null) ? $auto['days'] : [];
+    $autoSchedule = is_array($auto['schedule'] ?? null) ? $auto['schedule'] : [];
     $weekdayLabels = [1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'];
+    $backupOn = !empty($backup['enabled']);
     $lastSent = (string)($backup['last'] ?? '') !== ''
         ? date('d.m.Y H:i', strtotime((string)$backup['last']))
         : 'ещё не отправлялся';
@@ -296,39 +297,49 @@ if ($canViewStats ?? false) {
                         </label>
                     </div>
 
-                    <div class="mb-3">
-                        <span class="form-label d-block mb-1">Дни недели</span>
-                        <div class="d-flex flex-wrap gap-3">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-3 auto-meetings-table">
+                            <thead>
+                            <tr>
+                                <th scope="col" style="width: 8rem;">День</th>
+                                <th scope="col">Время встречи</th>
+                            </tr>
+                            </thead>
+                            <tbody>
                             <?php foreach ($weekdayLabels as $weekdayNum => $weekdayLabel): ?>
-                                <div class="form-check mb-0">
-                                    <input class="form-check-input" type="checkbox"
-                                           id="auto_day_<?= (int)$weekdayNum ?>" name="meetings_auto_days[]"
-                                           value="<?= (int)$weekdayNum ?>"
-                                           <?= in_array($weekdayNum, $autoDays, true) ? 'checked' : '' ?>>
-                                    <label class="form-check-label" for="auto_day_<?= (int)$weekdayNum ?>">
-                                        <?= e($weekdayLabel) ?>
-                                    </label>
-                                </div>
+                                <?php $dayOn = isset($autoSchedule[$weekdayNum]); ?>
+                                <tr>
+                                    <td>
+                                        <div class="form-check mb-0">
+                                            <input class="form-check-input" type="checkbox"
+                                                   id="auto_day_<?= (int)$weekdayNum ?>" name="meetings_auto_days[]"
+                                                   value="<?= (int)$weekdayNum ?>" <?= $dayOn ? 'checked' : '' ?>>
+                                            <label class="form-check-label" for="auto_day_<?= (int)$weekdayNum ?>">
+                                                <?= e($weekdayLabel) ?>
+                                            </label>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <input class="form-control form-control-sm auto-meetings-time" type="time"
+                                               id="auto_time_<?= (int)$weekdayNum ?>"
+                                               name="meetings_auto_time[<?= (int)$weekdayNum ?>]"
+                                               value="<?= e($autoSchedule[$weekdayNum] ?? '19:00') ?>"
+                                               <?= $dayOn ? '' : 'disabled' ?>>
+                                    </td>
+                                </tr>
                             <?php endforeach; ?>
-                        </div>
-                    </div>
-
-                    <div class="row g-3 align-items-end">
-                        <div class="col-sm-4">
-                            <label class="form-label" for="meetings_auto_time">Время встречи</label>
-                            <input class="form-control" type="time" id="meetings_auto_time"
-                                   name="meetings_auto_time" value="<?= e($auto['time'] ?? '18:00') ?>">
-                        </div>
+                            </tbody>
+                        </table>
                     </div>
 
                     <p class="form-text mt-3 mb-0">
                         При каждом запуске внешнего планировщика (команда или URL из блока справа)
                         механизм смотрит остаток текущего месяца и создаёт недостающие встречи
-                        на отмеченные дни недели в выбранное время. Запускать можно несколько раз
-                        в день — лишних встреч не появится. Прошедшие дата и время не создаются;
-                        если на день встреча уже есть (в любое время), вторая не добавляется.
-                        Созданные встречи помечаются типом «Встреча группы», а текст служения
-                        выбирается по времени: до 12:00 — литургия, позже — вечерня.
+                        на отмеченные дни в указанное для каждого дня время. Запускать можно
+                        несколько раз в день — лишних встреч не появится. Прошедшие дата и время
+                        не создаются; если на день встреча уже есть (в любое время), вторая не
+                        добавляется. Созданные встречи помечаются типом «Встреча группы», а текст
+                        служения выбирается по времени: до 12:00 — литургия, позже — вечерня.
                     </p>
                 </div>
                 <div class="card-footer">
@@ -338,7 +349,7 @@ if ($canViewStats ?? false) {
             <?php endif; ?>
 
             <?php if ($canManage): ?>
-            <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm h-100">
+            <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm mb-3">
                 <?= csrf_field() ?>
                 <input type="hidden" name="section" value="maintenance">
                 <input type="hidden" name="action" value="save">
@@ -488,10 +499,23 @@ if ($canViewStats ?? false) {
                 </div>
             </div>
 
-            <?php if ($canManage): ?>
+            <?php if ($canManage || $canAuto): ?>
             <div class="card shadow-sm">
                 <div class="card-header fw-semibold">Действия</div>
                 <div class="card-body d-flex flex-column gap-2">
+                    <?php if ($canAuto): ?>
+                    <form method="post" action="<?= url('settings_save') ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="section" value="maintenance">
+                        <input type="hidden" name="action" value="run_auto_meetings">
+                        <button class="btn btn-outline-success w-100" type="submit"
+                                onclick="return confirm('Создать недостающие встречи по текущим настройкам?');">
+                            Создать встречи сейчас
+                        </button>
+                    </form>
+                    <div class="form-text">Запускает автосоздание вручную — как внешний планировщик.</div>
+                    <?php endif; ?>
+                    <?php if ($canManage): ?>
                     <form method="post" action="<?= url('settings_save') ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="section" value="maintenance">
@@ -515,6 +539,8 @@ if ($canViewStats ?? false) {
                             Обновить токен
                         </button>
                     </form>
+                    <?php endif; ?>
+                    <?php if ($canManage): ?>
                     <form method="post" action="<?= url('settings_save') ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="section" value="maintenance">
@@ -523,10 +549,11 @@ if ($canViewStats ?? false) {
                             Отправить тестовое письмо
                         </button>
                     </form>
+                    <?php endif; ?>
                 </div>
             </div>
 
-            <?php if (!empty($crypto)): ?>
+            <?php if ($canManage && !empty($crypto)): ?>
             <div class="card shadow-sm mt-3">
                 <div class="card-header fw-semibold">Шифрование персональных данных</div>
                 <div class="card-body d-flex flex-column gap-2">

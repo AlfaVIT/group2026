@@ -6,7 +6,7 @@
  * Механизм сам расписание не запускает: его дёргает внешний планировщик
  * (cms/cron/meetings.php или ?p=meetings_cron&token=...). При каждом запуске
  * проверяется остаток текущего месяца: на отмеченные дни недели создаются
- * недостающие встречи в выбранное время.
+ * недостающие встречи в заданное для этого дня время.
  *
  * Правила:
  *  - прошедшие дата и время не создаются;
@@ -16,30 +16,39 @@
  *    выбирается по времени (до 12:00 — литургия, позже — вечерня).
  */
 
-const AUTO_MEETINGS_DEFAULT_TIME = '18:00';
+const AUTO_MEETINGS_DEFAULT_TIME = '19:00';
 
-/** Настройки механизма: включён, дни недели (1=Пн … 7=Вс), время. */
+/**
+ * Расписание «день недели → время» из настроек.
+ * Ключи — номера дней 1..7 (1 = понедельник), значения — 'ЧЧ:ММ'.
+ */
+function auto_meetings_schedule(): array
+{
+    $raw = json_decode((string)Setting::get('meetings_auto_schedule', '{}'), true);
+    $schedule = [];
+    if (is_array($raw)) {
+        foreach ($raw as $day => $time) {
+            $num = (int)$day;
+            if ($num < 1 || $num > 7) {
+                continue;
+            }
+            $time = trim((string)$time);
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+                $time = AUTO_MEETINGS_DEFAULT_TIME;
+            }
+            $schedule[$num] = $time;
+        }
+    }
+    ksort($schedule);
+    return $schedule;
+}
+
+/** Настройки механизма: включён и расписание по дням недели. */
 function auto_meetings_settings(): array
 {
-    $days = json_decode((string)Setting::get('meetings_auto_days', '[]'), true);
-    if (!is_array($days)) {
-        $days = [];
-    }
-    $days = array_values(array_unique(array_filter(
-        array_map('intval', $days),
-        static fn(int $d): bool => $d >= 1 && $d <= 7
-    )));
-    sort($days);
-
-    $time = trim((string)Setting::get('meetings_auto_time', AUTO_MEETINGS_DEFAULT_TIME));
-    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
-        $time = AUTO_MEETINGS_DEFAULT_TIME;
-    }
-
     return [
-        'enabled' => (string)Setting::get('meetings_auto_enabled', '0') === '1',
-        'days'    => $days,
-        'time'    => $time,
+        'enabled'  => (string)Setting::get('meetings_auto_enabled', '0') === '1',
+        'schedule' => auto_meetings_schedule(),
     ];
 }
 
@@ -66,8 +75,9 @@ function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings
     if (empty($s['enabled'])) {
         return ['ok' => true, 'status' => 'disabled', 'message' => 'Автосоздание встреч выключено', 'created' => []];
     }
-    if (empty($s['days'])) {
-        return ['ok' => true, 'status' => 'no_days', 'message' => 'Не выбраны дни недели', 'created' => []];
+    $schedule = isset($s['schedule']) && is_array($s['schedule']) ? $s['schedule'] : [];
+    if (!$schedule) {
+        return ['ok' => true, 'status' => 'no_days', 'message' => 'Не заданы дни недели', 'created' => []];
     }
 
     $now = $now ?? time();
@@ -75,8 +85,6 @@ function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings
     $month = (int)date('n', $now);
     $lastDay = (int)date('t', $now);
     $fromDay = (int)date('j', $now);
-    $time = (string)$s['time'];
-    $days = array_map('intval', (array)$s['days']);
     $created = [];
 
     for ($day = $fromDay; $day <= $lastDay; $day++) {
@@ -85,10 +93,12 @@ function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings
         if ($ts === false) {
             continue;
         }
-        $ymd = date('Y-m-d', $ts);
-        if (!in_array((int)date('N', $ts), $days, true)) {
+        $dow = (int)date('N', $ts);
+        if (!isset($schedule[$dow])) {
             continue;
         }
+        $ymd = date('Y-m-d', $ts);
+        $time = (string)$schedule[$dow];
         $meetingTs = strtotime($ymd . ' ' . $time);
         if ($meetingTs === false || $meetingTs <= $now) {
             continue; // время уже прошло — создавать нечего

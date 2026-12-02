@@ -3,9 +3,9 @@
 /**
  * Тест автосоздания встреч (php tests/auto_meetings_test.php).
  *
- * Проверяет, что механизм создаёт недостающие встречи на отмеченные дни
- * недели до конца текущего месяца, не дублирует уже существующие, пропускает
- * прошедшее время и работает в dry-режиме.
+ * Проверяет таблицу «день недели → время»: создание недостающих встреч до
+ * конца месяца, своё время у каждого дня, отсутствие дублей, пропуск
+ * прошедшего времени и dry-режим.
  */
 
 $tmpDir = sys_get_temp_dir() . '/cms-auto-meetings-' . getmypid();
@@ -58,29 +58,36 @@ function settingsValue(string $key): ?string
 
 echo "Установка\n";
 install_schema();
-eq('версия схемы', '35', settingsValue('schema_version'));
+eq('версия схемы', '36', settingsValue('schema_version'));
 eq('автосоздание выключено по умолчанию', '0', settingsValue('meetings_auto_enabled'));
-eq('дни недели пусты', '[]', settingsValue('meetings_auto_days'));
-eq('время по умолчанию', '18:00', settingsValue('meetings_auto_time'));
+eq('расписание пустое', '{}', settingsValue('meetings_auto_schedule'));
+eq('настройки читаются', ['enabled' => false, 'schedule' => []], auto_meetings_settings());
 
-$settings = auto_meetings_settings();
-eq('настройки читаются', ['enabled' => false, 'days' => [], 'time' => '18:00'], $settings);
+echo "\nМиграция со старой схемы (дни + одно время)\n";
+Db::q("DELETE FROM settings WHERE key = 'meetings_auto_schedule'");
+Db::q("INSERT OR REPLACE INTO settings (key, value) VALUES ('meetings_auto_days', '[1,4]'), ('meetings_auto_time', '18:00')");
+Db::q("UPDATE settings SET value = '35' WHERE key = 'schema_version'");
+run_migrations();
+eq('версия схемы после миграции', '36', settingsValue('schema_version'));
+eq('расписание перенесено', '{"1":"18:00","4":"18:00"}', settingsValue('meetings_auto_schedule'));
+check('старые ключи удалены', settingsValue('meetings_auto_days') === null && settingsValue('meetings_auto_time') === null);
 
 echo "\nВыключенный механизм\n";
+clearMeetings();
 $res = auto_meetings_run(false, strtotime('2026-12-02 12:00:00'));
 eq('статус — выключено', 'disabled', $res['status']);
 eq('встреч не создано', 0, count(meetingDates()));
 
-echo "\nСоздание до конца месяца (Пн и Чт)\n";
-$cfg = ['enabled' => true, 'days' => [1, 4], 'time' => '18:00'];
+echo "\nСоздание до конца месяца (Пн 19:00, Чт 18:30)\n";
+$cfg = ['enabled' => true, 'schedule' => [1 => '19:00', 4 => '18:30']];
 $now = strtotime('2026-12-02 12:00:00'); // среда
 $res = auto_meetings_run(false, $now, $cfg);
 eq('статус — создано', 'created', $res['status']);
 eq('создано 9 встреч', 9, count($res['created']));
 eq('даты созданы', [
-    '2026-12-03T18:00', '2026-12-07T18:00', '2026-12-10T18:00',
-    '2026-12-14T18:00', '2026-12-17T18:00', '2026-12-21T18:00',
-    '2026-12-24T18:00', '2026-12-28T18:00', '2026-12-31T18:00',
+    '2026-12-03T18:30', '2026-12-07T19:00', '2026-12-10T18:30',
+    '2026-12-14T19:00', '2026-12-17T18:30', '2026-12-21T19:00',
+    '2026-12-24T18:30', '2026-12-28T19:00', '2026-12-31T18:30',
 ], meetingDates());
 
 $first = Db::fetch('SELECT * FROM meetings ORDER BY date LIMIT 1');
@@ -114,17 +121,17 @@ eq('вечер 31-го уже прошёл — новых нет', 'nothing', $r
 $res = auto_meetings_run(false, strtotime('2026-12-30 12:00:00'), $cfg);
 eq('30-го создаётся только 31-е', ['2026-12-31'], $res['created']);
 clearMeetings();
-$res = auto_meetings_run(false, strtotime('2026-12-02 12:00:00'), ['enabled' => true, 'days' => [1], 'time' => '09:00']);
+$res = auto_meetings_run(false, strtotime('2026-12-02 12:00:00'), ['enabled' => true, 'schedule' => [1 => '09:00']]);
 eq('утренние встречи — литургия', 'liturgy', (string)Db::value('SELECT service_type FROM meetings ORDER BY date LIMIT 1'));
 eq('понедельники декабря', ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'], $res['created']);
 
 echo "\nНеверные настройки\n";
 Setting::set('meetings_auto_enabled', '1');
-Setting::set('meetings_auto_days', json_encode([0, 3, 9, 3, 'x']));
-Setting::set('meetings_auto_time', '25:99');
+Setting::set('meetings_auto_schedule', '{"0":"10:00","3":"25:99","9":"19:00"}');
 $s = auto_meetings_settings();
-eq('дни отфильтрованы', [3], $s['days']);
-eq('время заменено на значение по умолчанию', '18:00', $s['time']);
+eq('расписание отфильтровано', [3 => '19:00'], $s['schedule']);
+Setting::set('meetings_auto_schedule', '[]');
+eq('пустой список дней', [], auto_meetings_settings()['schedule']);
 
 Db::q('DELETE FROM meetings');
 foreach (glob($tmpDir . '/*') ?: [] as $f) {

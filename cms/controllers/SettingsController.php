@@ -245,12 +245,16 @@ class SettingsController
 
         if ($section === 'maintenance') {
             $action = input('action', 'save');
-            if ($action === 'save_auto_meetings') {
+            if ($action === 'save_auto_meetings' || $action === 'run_auto_meetings') {
                 if (!Auth::can('manage_auto_meetings')) {
                     http_response_code(403);
                     exit('Недостаточно прав');
                 }
-                $this->saveAutoMeetings();
+                if ($action === 'save_auto_meetings') {
+                    $this->saveAutoMeetings();
+                } else {
+                    $this->runAutoMeetings();
+                }
             } elseif (Auth::can('manage_settings')) {
                 $this->saveMaintenance();
             } else {
@@ -304,23 +308,41 @@ class SettingsController
     /** Настройки автосоздания встреч (Старшие и Помощники). */
     private function saveAutoMeetings(): void
     {
-        $days = array_map('intval', (array)post('meetings_auto_days', []));
-        $days = array_values(array_unique(array_filter(
-            $days,
-            static fn(int $d): bool => $d >= 1 && $d <= 7
-        )));
-        sort($days);
-
-        $time = input('meetings_auto_time', AUTO_MEETINGS_DEFAULT_TIME);
-        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
-            $time = AUTO_MEETINGS_DEFAULT_TIME;
+        $checked = array_map('intval', (array)post('meetings_auto_days', []));
+        $times = (array)post('meetings_auto_time', []);
+        $schedule = [];
+        foreach ($checked as $day) {
+            if ($day < 1 || $day > 7) {
+                continue;
+            }
+            $time = trim((string)($times[$day] ?? ''));
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+                $time = AUTO_MEETINGS_DEFAULT_TIME;
+            }
+            $schedule[$day] = $time;
         }
+        ksort($schedule);
 
         Setting::set('meetings_auto_enabled', input('meetings_auto_enabled') === '1' ? '1' : '0');
-        Setting::set('meetings_auto_days', json_encode($days));
-        Setting::set('meetings_auto_time', $time);
-
+        Setting::set('meetings_auto_schedule', json_encode($schedule));
         set_flash('Настройки автосоздания встреч сохранены');
+    }
+
+    /** Ручной запуск автосоздания встреч по текущим настройкам. */
+    private function runAutoMeetings(): void
+    {
+        $res = auto_meetings_run();
+        $dates = array_map(
+            static fn(string $ymd): string => date('d.m', strtotime($ymd)),
+            (array)($res['created'] ?? [])
+        );
+        $message = (string)($res['message'] ?? 'Готово');
+        if ($dates) {
+            $message .= ': ' . implode(', ', $dates);
+        }
+        $status = (string)($res['status'] ?? '');
+        $type = !$res['ok'] ? 'danger' : (in_array($status, ['disabled', 'no_days', 'nothing'], true) ? 'warning' : 'success');
+        set_flash($message, $type);
     }
 
     /** Вкладка «Обслуживание»: бекапы по внешнему расписанию, уведомления, ручные действия. */
