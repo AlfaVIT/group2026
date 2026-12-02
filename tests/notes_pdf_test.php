@@ -66,7 +66,7 @@ echo "\nPDF\n";
 eq('PDF распознан', ['kind' => 'pdf', 'ext' => 'pdf'], NoteController::detectUpload($pdfPath, $pdfSize));
 $big = NoteController::detectUpload($pdfPath, NOTE_MAX_PDF + 1);
 check('слишком большой PDF отклонён', isset($big['error']) && strpos($big['error'], 'больше') !== false, var_export($big, true));
-eq('лимит PDF — 25 МБ', 25 * 1024 * 1024, NOTE_MAX_PDF);
+eq('лимит PDF — 20 МБ', 20 * 1024 * 1024, NOTE_MAX_PDF);
 
 echo "\nПодмена типа\n";
 $fake = NoteController::detectUpload($txtPath, (int)filesize($txtPath));
