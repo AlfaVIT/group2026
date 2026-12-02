@@ -134,6 +134,11 @@ check('тропари на месте', strpos($html, 'Тропари') !== fals
 $slotKeys = array_column(vespers_reader_slots('2026-11-30'), 'key');
 check('у чтецов нет кафизмы и псалма 103',
     !in_array('kafisma', $slotKeys, true) && !in_array('psalm103', $slotKeys, true));
+check('сугубая ектенья назначается и в постном чине', in_array('sugubaja', $slotKeys, true));
+$html = vespers_text_html('2026-11-30', ['sugubaja' => 'брат Тест']);
+check('имя чтеца стоит перед сугубой ектеньей',
+    strpos($html, 'брат Тест') !== false
+    && strpos($html, 'брат Тест') < strpos($html, 'id="sugubaja"'));
 
 echo "\nВеликий пост, будний день (16.03.2027)\n";
 $html = vespers_text_html('2027-03-16');
@@ -153,6 +158,14 @@ echo "\nОбычный день (24.11.2026)\n";
 $html = vespers_text_html('2026-11-24');
 check('полная сугубая ектенья', strpos($html, 'Возгласим все, от всей души') !== false);
 check('«Ныне отпускаешь» обычного чина', strpos($html, '<span class="Red">Н</span> Ныне отпускаешь') !== false);
+$slotKeys = array_column(vespers_reader_slots('2026-11-24'), 'key');
+check('сугубая ектенья есть в списке чтецов', in_array('sugubaja', $slotKeys, true));
+$html = vespers_text_html('2026-11-24', ['sugubaja' => 'брат Тест']);
+check('имя чтеца стоит перед сугубой ектеньей',
+    strpos($html, 'брат Тест') !== false
+    && strpos($html, 'брат Тест') < strpos($html, 'id="sugubaja"'));
+$greatLentSlots = array_column(vespers_reader_slots('2027-03-16'), 'key');
+check('в Великом посту сугубой ектеньи нет', !in_array('sugubaja', $greatLentSlots, true));
 check('молитвы Ефрема Сирина нет', strpos($html, 'Ефрема Сирина') === false);
 
 foreach (glob($tmpDir . '/cache/*') ?: [] as $f) {

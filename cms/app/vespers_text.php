@@ -601,11 +601,18 @@ function vespers_reader_slots(string $dateA): array
     }
     $slots[] = ['key' => 'sermon', 'label' => 'Проповедь'];
     $slots[] = ['key' => 'prayer_katekhumens', 'label' => 'Молитва об оглашаемых'];
+    if (!$lent) {
+        $slots[] = ['key' => 'sugubaja', 'label' => 'Сугубая ектенья'];
+    }
     $slots[] = ['key' => 'udostoi', 'label' => 'Удостой, Господи'];
     $slots[] = ['key' => 'prayer9', 'label' => 'Молитва (9)'];
     $slots[] = ['key' => 'prayer_glavopriklonnaja', 'label' => 'Молитва главопреклонная'];
     $slots[] = ['key' => 'prayer_simeona', 'label' => 'Ныне отпускаеши'];
     $slots[] = ['key' => 'strisvatogo', 'label' => 'Трисвятое'];
+    // в постном чине краткая сугубая ектенья идёт в конце; в Великом посту её нет
+    if ($lent && !$greatLent) {
+        $slots[] = ['key' => 'sugubaja', 'label' => 'Сугубая ектенья'];
+    }
 
     return $slots;
 }
@@ -730,7 +737,7 @@ function vespers_text_html(string $dateA, array $readers = [], array $readerAvat
     $out .= '<p class="P"><span class="Red">П</span> Оглашаемые, отступи́те!</p>' . "\n";
 
     if (!$lent) {
-        $out .= vespers_frag('sugubaja') . "\n";
+        $out .= $readerLine('sugubaja') . vespers_frag('sugubaja') . "\n";
     }
     $udostoiFrag = $lent ? 'udostoi_lent' : 'udostoi';
     $out .= $readerLine('udostoi') . vespers_frag($udostoiFrag) . "\n";
@@ -789,7 +796,7 @@ function vespers_text_html(string $dateA, array $readers = [], array $readerAvat
             }
         }
         if ($lent) {
-            $out .= vespers_frag('sugubaja_kratkaja') . "\n";
+            $out .= $readerLine('sugubaja') . vespers_frag('sugubaja_kratkaja') . "\n";
         }
         $out .= vespers_frag('ending_static') . "\n";
     }
