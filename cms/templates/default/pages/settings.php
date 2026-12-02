@@ -1,5 +1,6 @@
 <?php
 $canManage = $canManage ?? Auth::can('manage_settings');
+$canAutoMeetings = $canAutoMeetings ?? Auth::can('manage_auto_meetings');
 $tabs = [];
 if ($canManage) {
     $tabs['general'] = 'Общее';
@@ -8,6 +9,8 @@ if ($canManage) {
 $tabs['places'] = 'Места встреч';
 if ($canManage) {
     $tabs['meetings'] = 'Встречи';
+}
+if ($canManage || $canAutoMeetings) {
     $tabs['maintenance'] = 'Обслуживание';
 }
 if ($canViewStats ?? false) {
@@ -265,6 +268,10 @@ if ($canViewStats ?? false) {
     </div>
 <?php elseif ($tab === 'maintenance'): ?>
     <?php
+    $canAuto = $canAutoMeetings ?? Auth::can('manage_auto_meetings');
+    $auto = $autoMeetings ?? [];
+    $autoDays = is_array($auto['days'] ?? null) ? $auto['days'] : [];
+    $weekdayLabels = [1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'];
     $lastSent = (string)($backup['last'] ?? '') !== ''
         ? date('d.m.Y H:i', strtotime((string)$backup['last']))
         : 'ещё не отправлялся';
@@ -273,6 +280,64 @@ if ($canViewStats ?? false) {
     ?>
     <div class="row g-3">
         <div class="col-lg-7">
+            <?php if ($canAuto): ?>
+            <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm mb-3">
+                <?= csrf_field() ?>
+                <input type="hidden" name="section" value="maintenance">
+                <input type="hidden" name="action" value="save_auto_meetings">
+                <div class="card-header fw-semibold">Автоматическое создание встреч</div>
+                <div class="card-body">
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch"
+                               id="meetings_auto_enabled" name="meetings_auto_enabled" value="1"
+                               <?= !empty($auto['enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="meetings_auto_enabled">
+                            Создавать встречи автоматически
+                        </label>
+                    </div>
+
+                    <div class="mb-3">
+                        <span class="form-label d-block mb-1">Дни недели</span>
+                        <div class="d-flex flex-wrap gap-3">
+                            <?php foreach ($weekdayLabels as $weekdayNum => $weekdayLabel): ?>
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox"
+                                           id="auto_day_<?= (int)$weekdayNum ?>" name="meetings_auto_days[]"
+                                           value="<?= (int)$weekdayNum ?>"
+                                           <?= in_array($weekdayNum, $autoDays, true) ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="auto_day_<?= (int)$weekdayNum ?>">
+                                        <?= e($weekdayLabel) ?>
+                                    </label>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 align-items-end">
+                        <div class="col-sm-4">
+                            <label class="form-label" for="meetings_auto_time">Время встречи</label>
+                            <input class="form-control" type="time" id="meetings_auto_time"
+                                   name="meetings_auto_time" value="<?= e($auto['time'] ?? '18:00') ?>">
+                        </div>
+                    </div>
+
+                    <p class="form-text mt-3 mb-0">
+                        При каждом запуске внешнего планировщика (команда или URL из блока справа)
+                        механизм смотрит остаток текущего месяца и создаёт недостающие встречи
+                        на отмеченные дни недели в выбранное время. Запускать можно несколько раз
+                        в день — лишних встреч не появится. Прошедшие дата и время не создаются;
+                        если на день встреча уже есть (в любое время), вторая не добавляется.
+                        Созданные встречи помечаются типом «Встреча группы», а текст служения
+                        выбирается по времени: до 12:00 — литургия, позже — вечерня.
+                    </p>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-primary" type="submit">Сохранить</button>
+                </div>
+            </form>
+            <?php endif; ?>
+
+            <?php if ($canManage): ?>
             <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm h-100">
                 <?= csrf_field() ?>
                 <input type="hidden" name="section" value="maintenance">
@@ -387,6 +452,7 @@ if ($canViewStats ?? false) {
                     <button class="btn btn-primary" type="submit">Сохранить</button>
                 </div>
             </form>
+            <?php endif; ?>
         </div>
 
         <div class="col-lg-5">
@@ -394,19 +460,35 @@ if ($canViewStats ?? false) {
                 <div class="card-header fw-semibold">Внешний планировщик</div>
                 <div class="card-body">
                     <p class="small text-body-secondary">
-                        Каждый запуск команды или URL создаёт и отправляет бекап.
-                        Периодичность задаётся снаружи — в crontab хостинга или во внешнем сервисе.
+                        Расписание задаётся снаружи — в crontab хостинга или во внешнем сервисе.
+                        Каждый запуск выполняет действие сразу.
                     </p>
-                    <label class="form-label small" for="cronCommand">Команда для cron</label>
-                    <input class="form-control form-control-sm font-monospace" id="cronCommand" readonly
-                           value="<?= e($cronCommand) ?>">
-                    <label class="form-label small mt-2" for="cronUrl">Или URL для внешнего планировщика</label>
-                    <input class="form-control form-control-sm font-monospace" id="cronUrl" readonly
-                           value="<?= e($cronUrl) ?>">
+                    <?php if ($canAuto): ?>
+                        <div class="fw-semibold small mb-1">Встречи</div>
+                        <label class="form-label small" for="meetingsCronCommand">Команда для cron</label>
+                        <input class="form-control form-control-sm font-monospace" id="meetingsCronCommand" readonly
+                               value="<?= e($meetingsCronCommand ?? '') ?>">
+                        <label class="form-label small mt-2" for="meetingsCronUrl">Или URL для внешнего планировщика</label>
+                        <input class="form-control form-control-sm font-monospace" id="meetingsCronUrl" readonly
+                               value="<?= e($meetingsCronUrl ?? '') ?>">
+                        <div class="form-text">Создаёт недостающие встречи до конца текущего месяца.</div>
+                    <?php endif; ?>
+                    <?php if ($canManage): ?>
+                        <?php if ($canAuto): ?><hr class="my-3"><?php endif; ?>
+                        <div class="fw-semibold small mb-1">Резервные копии</div>
+                        <label class="form-label small" for="cronCommand">Команда для cron</label>
+                        <input class="form-control form-control-sm font-monospace" id="cronCommand" readonly
+                               value="<?= e($cronCommand) ?>">
+                        <label class="form-label small mt-2" for="cronUrl">Или URL для внешнего планировщика</label>
+                        <input class="form-control form-control-sm font-monospace" id="cronUrl" readonly
+                               value="<?= e($cronUrl) ?>">
+                        <div class="form-text">Создаёт и отправляет бекап базы на почту.</div>
+                    <?php endif; ?>
                     <div class="form-text">В URL секретный токен — не пересылайте его.</div>
                 </div>
             </div>
 
+            <?php if ($canManage): ?>
             <div class="card shadow-sm">
                 <div class="card-header fw-semibold">Действия</div>
                 <div class="card-body d-flex flex-column gap-2">
@@ -519,6 +601,7 @@ if ($canViewStats ?? false) {
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>

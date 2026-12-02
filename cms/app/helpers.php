@@ -45,6 +45,7 @@ const PERMISSIONS = [
     'manage_places'    => ['Старший', 'Помощник'],
     'manage_meetings'  => ['Старший', 'Помощник'],
     'manage_settings'  => ['Старший'],
+    'manage_auto_meetings' => ['Старший', 'Помощник'],
     'mark_attendance'  => ['Старший', 'Помощник', 'Казначей', 'СестраБрат'],
     'view_attendance'  => ['Старший', 'Помощник'],
     'assign_roles'     => ['Старший', 'Помощник'],

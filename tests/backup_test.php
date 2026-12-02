@@ -49,7 +49,7 @@ function settingsValue(string $key): ?string
 
 echo "Установка\n";
 install_schema();
-eq('версия схемы', '34', settingsValue('schema_version'));
+eq('версия схемы', '35', settingsValue('schema_version'));
 eq('отправка включена по умолчанию', '1', settingsValue('backup_enabled'));
 check('расписания внутри сайта нет', settingsValue('backup_freq') === null
     && settingsValue('backup_time') === null
@@ -66,7 +66,7 @@ echo "\nМиграция со старой версии\n";
 Db::q("DELETE FROM settings WHERE key = 'backup_enabled'");
 Db::q("UPDATE settings SET value = '33' WHERE key = 'schema_version'");
 run_migrations();
-eq('версия схемы после миграции', '34', settingsValue('schema_version'));
+eq('версия схемы после миграции', '35', settingsValue('schema_version'));
 eq('выключатель появился включённым', '1', settingsValue('backup_enabled'));
 
 echo "\nВыключенная отправка\n";

@@ -49,7 +49,7 @@ $schemeCss = theme_scheme_css($user);
                         <a class="nav-link" href="<?= url('treasury') ?>">Казна</a>
                     </li>
                 <?php endif; ?>
-                <?php if (Auth::can('manage_settings') || Auth::can('manage_places')): ?>
+                <?php if (Auth::can('manage_settings') || Auth::can('manage_places') || Auth::can('manage_auto_meetings')): ?>
                     <li class="nav-item">
                         <a class="nav-link" href="<?= url('settings') ?>">Настройки</a>
                     </li>

@@ -259,7 +259,10 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('backup_enabled', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_bruteforce', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '34')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_days', '[]')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_time', '18:00')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '35')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
 
     // ключ шифрования создаётся сразу: без него данные некуда будет перешифровать.
@@ -287,7 +290,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 34) {
+        if ($version >= 35) {
             return;
         }
         if ($version >= 21) {
@@ -304,6 +307,7 @@ function run_migrations(): void
             migrate_v32();
             migrate_v33();
             migrate_v34();
+            migrate_v35();
             return;
         }
 
@@ -462,6 +466,7 @@ function run_migrations(): void
         migrate_v32();
         migrate_v33();
         migrate_v34();
+        migrate_v35();
     } catch (Throwable $e) {
     }
 }
@@ -729,6 +734,21 @@ function migrate_v34(): void
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('backup_enabled', '1')");
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '34')");
     Db::q("UPDATE settings SET value = '34' WHERE key = 'schema_version'");
+}
+
+/**
+ * v35: автосоздание встреч внешним планировщиком (см. app/auto_meetings.php).
+ *
+ * По умолчанию механизм выключен: включить и выбрать дни недели можно в
+ * настройках → «Обслуживание».
+ */
+function migrate_v35(): void
+{
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_days', '[]')");
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_time', '18:00')");
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '35')");
+    Db::q("UPDATE settings SET value = '35' WHERE key = 'schema_version'");
 }
 
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */

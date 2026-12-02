@@ -5,8 +5,12 @@ class SettingsController
     public function index(): void
     {
         $canManage = Auth::can('manage_settings');
+        $canAutoMeetings = Auth::can('manage_auto_meetings');
         $canViewStats = Auth::can('view_stats');
         $tabs = $canManage ? ['general', 'users', 'places', 'meetings', 'maintenance'] : ['places'];
+        if (!$canManage && $canAutoMeetings) {
+            $tabs[] = 'maintenance';
+        }
         if ($canViewStats) {
             $tabs[] = 'stats';
         }
@@ -63,6 +67,9 @@ class SettingsController
         $backup = $canManage ? backup_status() : [];
         $cronUrl = $canManage ? url('backup_cron', ['token' => Setting::cronToken()]) : '';
         $cronCommand = 'php ' . BASE_PATH . '/cron/backup.php';
+        $autoMeetings = $canAutoMeetings ? auto_meetings_settings() : [];
+        $meetingsCronUrl = $canAutoMeetings ? url('meetings_cron', ['token' => Setting::cronToken()]) : '';
+        $meetingsCronCommand = 'php ' . BASE_PATH . '/cron/meetings.php';
 
         view('settings', array_merge([
             'title' => 'Настройки',
@@ -83,6 +90,10 @@ class SettingsController
             'backup' => $backup,
             'cronUrl' => $cronUrl,
             'cronCommand' => $cronCommand,
+            'canAutoMeetings' => $canAutoMeetings,
+            'autoMeetings' => $autoMeetings,
+            'meetingsCronUrl' => $meetingsCronUrl,
+            'meetingsCronCommand' => $meetingsCronCommand,
             'crypto' => ($canManage && $tab === 'maintenance') ? crypto_status() : [],
             'notifyBruteforce' => (string)Setting::get('notify_bruteforce', '1') === '1',
             'notifyAdminLogin' => (string)Setting::get('notify_admin_login', '1') === '1',
@@ -225,8 +236,27 @@ class SettingsController
     {
         $section = input('section', 'general');
 
+        // Право manage_auto_meetings открывает только блок автосоздания встреч;
+        // остальные разделы настроек по-прежнему требуют manage_settings.
+        if (!Auth::can('manage_settings') && $section !== 'maintenance') {
+            http_response_code(403);
+            exit('Недостаточно прав');
+        }
+
         if ($section === 'maintenance') {
-            $this->saveMaintenance();
+            $action = input('action', 'save');
+            if ($action === 'save_auto_meetings') {
+                if (!Auth::can('manage_auto_meetings')) {
+                    http_response_code(403);
+                    exit('Недостаточно прав');
+                }
+                $this->saveAutoMeetings();
+            } elseif (Auth::can('manage_settings')) {
+                $this->saveMaintenance();
+            } else {
+                http_response_code(403);
+                exit('Недостаточно прав');
+            }
             redirect(url('settings', ['tab' => 'maintenance']));
         }
 
@@ -269,6 +299,28 @@ class SettingsController
         }
 
         redirect(url('settings', ['tab' => $section]));
+    }
+
+    /** Настройки автосоздания встреч (Старшие и Помощники). */
+    private function saveAutoMeetings(): void
+    {
+        $days = array_map('intval', (array)post('meetings_auto_days', []));
+        $days = array_values(array_unique(array_filter(
+            $days,
+            static fn(int $d): bool => $d >= 1 && $d <= 7
+        )));
+        sort($days);
+
+        $time = input('meetings_auto_time', AUTO_MEETINGS_DEFAULT_TIME);
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+            $time = AUTO_MEETINGS_DEFAULT_TIME;
+        }
+
+        Setting::set('meetings_auto_enabled', input('meetings_auto_enabled') === '1' ? '1' : '0');
+        Setting::set('meetings_auto_days', json_encode($days));
+        Setting::set('meetings_auto_time', $time);
+
+        set_flash('Настройки автосоздания встреч сохранены');
     }
 
     /** Вкладка «Обслуживание»: бекапы по внешнему расписанию, уведомления, ручные действия. */
