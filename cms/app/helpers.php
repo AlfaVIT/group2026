@@ -11,7 +11,7 @@ const ATTENDANCE_ROLES = ['Старший', 'Помощник', 'Казначе�
 // Файлы конспекта встречи. Те же лимиты шаблон отдаёт в браузер, чтобы форма
 // не отправляла заведомо отвергнутый файл (data-max-image / data-max-audio).
 const NOTE_MAX_IMAGE = 10 * 1024 * 1024;
-const NOTE_MAX_AUDIO = 25 * 1024 * 1024;
+const NOTE_MAX_AUDIO = 20 * 1024 * 1024; // не больше upload_max_filesize хостинга (20 МБ)
 const NOTE_MAX_PDF = 20 * 1024 * 1024; // не больше upload_max_filesize хостинга (20 МБ)
 const NOTE_MAX_FILES = 5;
 const ADDRESS_TERMS = ['брат', 'сестра'];

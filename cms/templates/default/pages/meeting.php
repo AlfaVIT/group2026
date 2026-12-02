@@ -221,7 +221,7 @@ foreach ($attendance as $a) {
                                        data-max-image="<?= (int)NOTE_MAX_IMAGE ?>"
                                        data-max-audio="<?= (int)NOTE_MAX_AUDIO ?>"
                                        data-max-pdf="<?= (int)NOTE_MAX_PDF ?>">
-                                <div class="form-text">До 5 файлов: изображения до 10 МБ, PDF до 20 МБ, звук до 25 МБ</div>
+                                <div class="form-text">До 5 файлов: изображения до 10 МБ, PDF и звук до 20 МБ</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small d-block">Записать звук</label>

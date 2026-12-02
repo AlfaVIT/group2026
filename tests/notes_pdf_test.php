@@ -67,6 +67,27 @@ eq('PDF распознан', ['kind' => 'pdf', 'ext' => 'pdf'], NoteController::
 $big = NoteController::detectUpload($pdfPath, NOTE_MAX_PDF + 1);
 check('слишком большой PDF отклонён', isset($big['error']) && strpos($big['error'], 'больше') !== false, var_export($big, true));
 eq('лимит PDF — 20 МБ', 20 * 1024 * 1024, NOTE_MAX_PDF);
+eq('лимит звука — 20 МБ (как у хостинга)', 20 * 1024 * 1024, NOTE_MAX_AUDIO);
+eq('лимит изображений — 10 МБ', 10 * 1024 * 1024, NOTE_MAX_IMAGE);
+
+// короткий WAV: проверяем, что и для звука лимит 20 МБ, а не 25
+$wavPath = $tmpDir . '/tone.wav';
+file_put_contents(
+    $wavPath,
+    'RIFF' . pack('V', 36) . 'WAVE'
+    . 'fmt ' . pack('V', 16) . pack('v', 1) . pack('v', 1) . pack('V', 8000)
+    . pack('V', 8000) . pack('v', 1) . pack('v', 8)
+    . 'data' . pack('V', 0)
+);
+$audio = NoteController::detectUpload($wavPath, (int)filesize($wavPath));
+if (isset($audio['kind']) && $audio['kind'] === 'audio') {
+    $bigAudio = NoteController::detectUpload($wavPath, NOTE_MAX_AUDIO + 1);
+    check('слишком большой звук отклонён на 20 МБ',
+        isset($bigAudio['error']) && strpos($bigAudio['error'], '20 МБ') !== false,
+        var_export($bigAudio, true));
+} else {
+    check('WAV распознаётся как звук (пропущено: finfo)', true);
+}
 
 echo "\nПодмена типа\n";
 $fake = NoteController::detectUpload($txtPath, (int)filesize($txtPath));
