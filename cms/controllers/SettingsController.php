@@ -397,9 +397,27 @@ class SettingsController
             return;
         }
 
-        Setting::set('notify_bruteforce', input('notify_bruteforce') === '1' ? '1' : '0');
-        Setting::set('notify_admin_login', input('notify_admin_login') === '1' ? '1' : '0');
-        Setting::set('backup_enabled', input('backup_enabled') === '1' ? '1' : '0');
+        $part = input('part', 'all');
+
+        if ($part === 'backup') {
+            Setting::set('backup_enabled', input('backup_enabled') === '1' ? '1' : '0');
+            set_flash('Настройки резервных копий сохранены');
+            return;
+        }
+
+        if ($part === 'notify') {
+            Setting::set('notify_bruteforce', input('notify_bruteforce') === '1' ? '1' : '0');
+            Setting::set('notify_admin_login', input('notify_admin_login') === '1' ? '1' : '0');
+            set_flash('Системные уведомления сохранены');
+            return;
+        }
+
+        if ($part === 'all') {
+            // старый вариант «всё одной формой» — на случай сохранённой страницы
+            Setting::set('notify_bruteforce', input('notify_bruteforce') === '1' ? '1' : '0');
+            Setting::set('notify_admin_login', input('notify_admin_login') === '1' ? '1' : '0');
+            Setting::set('backup_enabled', input('backup_enabled') === '1' ? '1' : '0');
+        }
 
         // SMTP: From при включении = логин ящика, иначе провайдер отклонит письмо
         $smtpEnabled = input('smtp_enabled') === '1';
@@ -433,10 +451,6 @@ class SettingsController
             return;
         }
 
-        if ($enabled && Setting::adminEmail() === '') {
-            set_flash('Расписание сохранено, но бекапы не будут отправляться: заполните «Почту администратора» на вкладке «Общее»', 'warning');
-            return;
-        }
-        set_flash('Настройки обслуживания сохранены');
+        set_flash($part === 'smtp' ? 'Настройки почты сохранены' : 'Настройки обслуживания сохранены');
     }
 }

@@ -353,9 +353,9 @@ if ($canViewStats ?? false) {
                 <?= csrf_field() ?>
                 <input type="hidden" name="section" value="maintenance">
                 <input type="hidden" name="action" value="save">
+                <input type="hidden" name="part" value="backup">
                 <div class="card-header fw-semibold">Резервные копии базы</div>
                 <div class="card-body">
-                    <?php $backupOn = !empty($backup['enabled']); ?>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" role="switch" id="backup_enabled"
                                name="backup_enabled" value="1"
@@ -384,9 +384,19 @@ if ($canViewStats ?? false) {
                             <li class="text-danger">Последняя ошибка: <?= e($lastError) ?></li>
                         <?php endif; ?>
                     </ul>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-primary" type="submit">Сохранить</button>
+                </div>
+            </form>
 
-                    <hr>
-                    <h2 class="h6">Системные уведомления</h2>
+            <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm mb-3">
+                <?= csrf_field() ?>
+                <input type="hidden" name="section" value="maintenance">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="part" value="notify">
+                <div class="card-header fw-semibold">Системные уведомления</div>
+                <div class="card-body">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" role="switch" id="notify_bruteforce"
                                name="notify_bruteforce" value="1"
@@ -405,9 +415,19 @@ if ($canViewStats ?? false) {
                             Любая попытка входа с логином admin — удачная или нет (не чаще раза в 30 минут).
                         </div>
                     </div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-primary" type="submit">Сохранить</button>
+                </div>
+            </form>
 
-                    <hr>
-                    <h2 class="h6">Почта (SMTP)</h2>
+            <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm mb-3">
+                <?= csrf_field() ?>
+                <input type="hidden" name="section" value="maintenance">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="part" value="smtp">
+                <div class="card-header fw-semibold">Почта (SMTP)</div>
+                <div class="card-body">
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" role="switch" id="smtp_enabled"
                                name="smtp_enabled" value="1"
