@@ -1207,10 +1207,7 @@ function build_meeting_ics(array $meeting): string
     if ($ts === false) {
         $ts = time();
     }
-    $endTs = strtotime((string)($meeting['date_end'] ?? ''));
-    if ($endTs === false || $endTs <= $ts) {
-        $endTs = $ts + 2 * 3600;
-    }
+    $endTs = meeting_calendar_end_ts($meeting);
     $start = date('Ymd\THis', $ts);
     $end = date('Ymd\THis', $endTs);
     $stamp = gmdate('Ymd\THis\Z');
@@ -1282,8 +1279,7 @@ function google_calendar_link(array $meeting): string
         return '';
     }
     $start = date('Ymd\THis', $ts);
-    $end = date('Ymd\THis', $ts + 2 * 3600);
-
+    $end = date('Ymd\THis', meeting_calendar_end_ts($meeting));
     $type = trim((string)($meeting['meeting_type'] ?? ''));
     $topic = trim((string)($meeting['topic'] ?? ''));
     $title = $type !== '' ? $type : ($topic !== '' ? $topic : 'Встреча');

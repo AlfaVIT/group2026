@@ -148,9 +148,9 @@ function meeting_time_label(array $meeting): string
     if (!meeting_is_multi_day($meeting)) {
         return $startTime;
     }
-    $end = strtotime(meeting_end_date($meeting));
-    $endTime = $end !== false ? date('H:i', $end) : '';
-    return $endTime !== '' && $endTime !== $startTime ? $startTime . ' — ' . $endTime : $startTime;
+    $end = meeting_calendar_end_ts($meeting);
+    $endTime = date('H:i', $end);
+    return $endTime !== $startTime ? $startTime . ' — ' . $endTime : $startTime;
 }
 
 /** Ошибка периода (окончание раньше начала) или null. */
@@ -163,6 +163,51 @@ function meeting_dates_error(string $date, string $dateEnd): ?string
         return 'Дата окончания не может быть раньше даты начала';
     }
     return null;
+}
+
+/**
+ * Нормализация даты окончания при сохранении.
+ *
+ * - тот же момент, что и начало → «без периода» (''),
+ * - время 00:00 означает «по этот день включительно» → 23:59,
+ *   иначе календарь закончил бы событие в начале последнего дня.
+ */
+function meeting_normalize_date_end(string $date, string $dateEnd): string
+{
+    if ($dateEnd === '') {
+        return '';
+    }
+    if ($date !== '' && $dateEnd === $date) {
+        return '';
+    }
+    if (substr($dateEnd, 11, 5) === '00:00') {
+        return substr($dateEnd, 0, 10) . 'T23:59';
+    }
+    return $dateEnd;
+}
+
+/**
+ * Момент окончания события для календаря (ICS, Google).
+ *
+ * Если дата окончания не задана — как раньше, два часа после начала.
+ * Если окончание стоит на 00:00, событие занимает последний день целиком:
+ * в календарь ставим 23:59, чтобы границы совпадали со страницей сайта.
+ */
+function meeting_calendar_end_ts(array $meeting): int
+{
+    $start = strtotime((string)($meeting['date'] ?? ''));
+    if ($start === false) {
+        $start = time();
+    }
+    $endRaw = trim((string)($meeting['date_end'] ?? ''));
+    $end = $endRaw !== '' ? strtotime($endRaw) : false;
+    if ($end === false || $end <= $start) {
+        return $start + 2 * 3600;
+    }
+    if (date('H:i', $end) === '00:00') {
+        $end = strtotime(date('Y-m-d', $end) . ' 23:59:00');
+    }
+    return $end !== false ? $end : $start + 2 * 3600;
 }
 
 /** Человекочитаемый заголовок события для списков и крошек. */function meeting_title_text(array $meeting): string

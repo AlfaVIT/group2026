@@ -117,7 +117,7 @@ foreach ($attendance as $a) {
                         <span class="text-body-secondary">Начало:</span>
                         <span class="fw-semibold"><?= e(date('d.m.Y H:i', strtotime((string)$m['date']))) ?></span>
                         <span class="text-body-secondary ms-2">Окончание:</span>
-                        <span class="fw-semibold"><?= e(date('d.m.Y H:i', strtotime(meeting_end_date($m)))) ?></span>
+                        <span class="fw-semibold"><?= e(date('d.m.Y H:i', meeting_calendar_end_ts($m))) ?></span>
                         <span class="text-body-secondary ms-2">
                             (<?= (int)meeting_days_count($m) ?> <?= e(plural_ru(meeting_days_count($m), 'день', 'дня', 'дней')) ?>)
                         </span>

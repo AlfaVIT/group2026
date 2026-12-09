@@ -124,15 +124,42 @@ eq('создано 3 встречи (27-е занято выездом)', 3, cou
 check('27-е не создано', !in_array('2026-12-27', $res['created'], true));
 eq('всего событий', 4, (int)Db::value('SELECT COUNT(*) FROM meetings'));
 
-echo "\nICS\n";
-$ics = build_meeting_ics([
+echo "\nICS и Google Календарь\n";
+$full = [
     'id' => 5, 'date' => '2026-12-27T09:00', 'date_end' => '2026-12-29T18:00',
     'kind' => 'trip', 'topic' => 'Коломна',
     'street' => '', 'house' => '', 'house_letter' => '', 'locality' => '',
-]);
+];
+$ics = build_meeting_ics($full);
 check('DTSTART начала', strpos($ics, 'DTSTART;TZID=Europe/Moscow:20261227T090000') !== false);
 check('DTEND окончания', strpos($ics, 'DTEND;TZID=Europe/Moscow:20261229T180000') !== false);
 check('в описании вид события', strpos($ics, 'Выезд') !== false);
+
+parse_str((string)parse_url(google_calendar_link($full), PHP_URL_QUERY), $gq);
+eq('Google: начало и окончание как на сайте', '20261227T090000/20261229T180000', $gq['dates'] ?? '');
+
+$single = ['id' => 6, 'date' => '2026-12-27T09:00', 'date_end' => '', 'topic' => 'Встреча',
+    'street' => '', 'house' => '', 'house_letter' => '', 'locality' => ''];
+$ics = build_meeting_ics($single);
+check('однодневное: прежние 2 часа', strpos($ics, 'DTEND;TZID=Europe/Moscow:20261227T110000') !== false);
+parse_str((string)parse_url(google_calendar_link($single), PHP_URL_QUERY), $gq);
+eq('Google: однодневное 2 часа', '20261227T090000/20261227T110000', $gq['dates'] ?? '');
+
+$zero = ['id' => 7, 'date' => '2026-12-27T09:00', 'date_end' => '2026-12-29T00:00', 'topic' => 'Коломна',
+    'street' => '', 'house' => '', 'house_letter' => '', 'locality' => ''];
+eq('окончание в 00:00 трактуется как конец дня',
+    '20261229T235900', date('Ymd\THis', meeting_calendar_end_ts($zero)));
+$ics = build_meeting_ics($zero);
+check('ICS: окончание 23:59', strpos($ics, 'DTEND;TZID=Europe/Moscow:20261229T235900') !== false);
+eq('в карточке время до 23:59', '09:00 — 23:59', meeting_time_label($zero));
+
+echo "\nНормализация даты окончания\n";
+eq('00:00 → 23:59', '2026-12-29T23:59',
+    meeting_normalize_date_end('2026-12-27T09:00', '2026-12-29T00:00'));
+eq('тот же момент → без периода', '',
+    meeting_normalize_date_end('2026-12-27T09:00', '2026-12-27T09:00'));
+eq('обычное окончание не меняется', '2026-12-29T18:00',
+    meeting_normalize_date_end('2026-12-27T09:00', '2026-12-29T18:00'));
 
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);

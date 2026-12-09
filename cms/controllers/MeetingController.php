@@ -305,10 +305,7 @@ class MeetingController
         if ($dateEndRaw !== '') {
             $dateEndTs = strtotime($dateEndRaw);
             if ($dateEndTs !== false) {
-                $dateEnd = date('Y-m-d\TH:i', $dateEndTs);
-                if ($dateEnd === $date) {
-                    $dateEnd = ''; // тот же момент — период не нужен
-                }
+                $dateEnd = meeting_normalize_date_end($date, date('Y-m-d\TH:i', $dateEndTs));
             }
         }
         $topic = input('topic');
