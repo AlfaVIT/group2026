@@ -19,25 +19,126 @@ class SettingsController
             $tab = $tabs[0];
         }
 
+        // --- Фильтры вкладок ---
+        $filterRole = get_str('u_role', 'all');
+        if (!in_array($filterRole, ROLES, true)) {
+            $filterRole = 'all';
+        }
+        $filterTerm = get_str('u_term', 'all');
+        if (!in_array($filterTerm, ADDRESS_TERMS, true)) {
+            $filterTerm = 'all';
+        }
+        // по умолчанию показываем активных участников
+        $filterActive = get_str('u_active', '1');
+        if (!in_array($filterActive, ['1', '0', 'all'], true)) {
+            $filterActive = '1';
+        }
+
+        $filterOwner = get_str('pl_owner', 'all');
+        if ($filterOwner !== 'none' && $filterOwner !== 'all' && (int)$filterOwner <= 0) {
+            $filterOwner = 'all';
+        }
+        $filterPlaceStatus = get_str('pl_status', 'all');
+        if (!in_array($filterPlaceStatus, ['1', '0', 'all'], true)) {
+            $filterPlaceStatus = 'all';
+        }
+
+        $filterYear = get_str('mt_year', date('Y'));
+        if (!preg_match('/^\d{4}$/', $filterYear)) {
+            $filterYear = date('Y');
+        }
+        $filterMonth = get_str('mt_month', (string)(int)date('n'));
+        if ($filterMonth !== 'all' && !preg_match('/^(1[0-2]|[1-9])$/', $filterMonth)) {
+            $filterMonth = (string)(int)date('n');
+        }
+        $filterTag = get_str('mt_tag', '');
+
+        $userWhere = [];
+        $userParams = [];
+        if ($filterRole !== 'all') {
+            $userWhere[] = 'role = ?';
+            $userParams[] = $filterRole;
+        }
+        if ($filterTerm !== 'all') {
+            $userWhere[] = 'address_term = ?';
+            $userParams[] = $filterTerm;
+        }
+        if ($filterActive !== 'all') {
+            $userWhere[] = 'is_active = ?';
+            $userParams[] = (int)$filterActive;
+        }
+
         // список пользователей содержит учётные данные — только администратору
         $users = $canManage
-            ? self::sortUsersByRole(Db::fetchAll('SELECT id, address_term, name, role, is_active, phone, hide_phone,
-                                   birthday, email, telegram, telegram_chat_id, avatar, login
-                            FROM users'))
+            ? self::sortUsersByRole(Db::fetchAll(
+                'SELECT id, address_term, name, role, is_active, phone, hide_phone,
+                        birthday, email, telegram, telegram_chat_id, avatar, login
+                 FROM users'
+                . ($userWhere ? ' WHERE ' . implode(' AND ', $userWhere) : ''),
+                $userParams
+            ))
             : [];
+
+        $placeWhere = [];
+        $placeParams = [];
+        if ($filterOwner === 'none') {
+            $placeWhere[] = 'p.owner_id IS NULL';
+        } elseif ($filterOwner !== 'all') {
+            $placeWhere[] = 'p.owner_id = ?';
+            $placeParams[] = (int)$filterOwner;
+        }
+        if ($filterPlaceStatus !== 'all') {
+            $placeWhere[] = 'p.is_active = ?';
+            $placeParams[] = (int)$filterPlaceStatus;
+        }
         $places = Db::fetchAll(
             'SELECT p.*, u.name AS owner_name, u.address_term AS owner_term, u.avatar AS owner_avatar,
                     (SELECT COUNT(*) FROM place_photos ph WHERE ph.place_id = p.id) AS photos_count,
                     (SELECT ph.file_path FROM place_photos ph WHERE ph.place_id = p.id
                      ORDER BY ph.sort, ph.id LIMIT 1) AS first_photo
-             FROM places p LEFT JOIN users u ON u.id = p.owner_id
-             ORDER BY p.title'
+             FROM places p LEFT JOIN users u ON u.id = p.owner_id'
+            . ($placeWhere ? ' WHERE ' . implode(' AND ', $placeWhere) : '')
+            . ' ORDER BY p.title',
+            $placeParams
         );
+        $placeOwners = sort_by_name(Db::fetchAll('SELECT id, address_term, name FROM users'));
+
+        $meetingTags = array_column(
+            Db::fetchAll("SELECT DISTINCT tag FROM meetings WHERE tag != '' ORDER BY tag"),
+            'tag'
+        );
+        $meetingYears = array_values(array_unique(array_merge(
+            array_column(Db::fetchAll('SELECT DISTINCT substr(date, 1, 4) AS y FROM meetings'), 'y'),
+            [date('Y')]
+        )));
+        sort($meetingYears);
+
+        $meetingWhere = [];
+        $meetingParams = [];
+        if ($filterMonth !== 'all') {
+            $month = str_pad($filterMonth, 2, '0', STR_PAD_LEFT);
+            $monthFirst = $filterYear . '-' . $month . '-01';
+            $monthLast = date('Y-m-t', strtotime($monthFirst));
+            // событие могло начаться раньше месяца и идти в нём (многодневное)
+            $meetingWhere[] = 'substr(m.date, 1, 10) <= ?';
+            $meetingParams[] = $monthLast;
+            $meetingWhere[] = 'substr(' . meeting_end_sql('m') . ', 1, 10) >= ?';
+            $meetingParams[] = $monthFirst;
+        } else {
+            $meetingWhere[] = 'substr(m.date, 1, 4) = ?';
+            $meetingParams[] = $filterYear;
+        }
+        if ($filterTag !== '') {
+            $meetingWhere[] = 'm.tag = ?';
+            $meetingParams[] = $filterTag;
+        }
         $meetings = $canManage
             ? Db::fetchAll(
                 'SELECT m.*, p.title AS place_title
                  FROM meetings m LEFT JOIN places p ON p.id = m.place_id
-                 ORDER BY m.date DESC LIMIT 100'
+                 WHERE ' . implode(' AND ', $meetingWhere) . '
+                 ORDER BY m.date DESC LIMIT 100',
+                $meetingParams
             )
             : [];
 
@@ -80,6 +181,17 @@ class SettingsController
             'places' => $places,
             'meetings' => $meetings,
             'meetingParticipants' => $meetingParticipants,
+            'filterRole' => $filterRole,
+            'filterTerm' => $filterTerm,
+            'filterActive' => $filterActive,
+            'filterOwner' => $filterOwner,
+            'filterPlaceStatus' => $filterPlaceStatus,
+            'filterYear' => $filterYear,
+            'filterMonth' => $filterMonth,
+            'filterTag' => $filterTag,
+            'placeOwners' => $placeOwners,
+            'meetingTags' => $meetingTags,
+            'meetingYears' => $meetingYears,
             'themes' => theme_list(),
             'siteName' => Setting::siteName(),
             'theme' => Setting::theme(),

@@ -99,6 +99,46 @@ if ($canViewStats ?? false) {
         <div class="text-body-secondary small">Учётные записи участников. Роли: Старший, Помощник, Казначей, СестраБрат, Гость.</div>
         <a class="btn btn-primary btn-sm" href="<?= url('user_edit') ?>">Добавить пользователя</a>
     </div>
+    <form method="get" action="<?= e(url('settings')) ?>" class="row g-2 align-items-end mb-3">
+        <input type="hidden" name="p" value="settings">
+        <input type="hidden" name="tab" value="users">
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small" for="u_role">Роль</label>
+            <select class="form-select form-select-sm" id="u_role" name="u_role">
+                <option value="all">Все роли</option>
+                <?php foreach (ROLES as $roleOption): ?>
+                    <option value="<?= e($roleOption) ?>"
+                        <?= ($filterRole ?? 'all') === $roleOption ? 'selected' : '' ?>>
+                        <?= e($roleOption) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small" for="u_term">Брат / сестра</label>
+            <select class="form-select form-select-sm" id="u_term" name="u_term">
+                <option value="all">Все</option>
+                <?php foreach (ADDRESS_TERMS as $termOption): ?>
+                    <option value="<?= e($termOption) ?>"
+                        <?= ($filterTerm ?? 'all') === $termOption ? 'selected' : '' ?>>
+                        <?= e(ucfirst($termOption)) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small" for="u_active">Активность</label>
+            <select class="form-select form-select-sm" id="u_active" name="u_active">
+                <option value="1" <?= ($filterActive ?? '1') === '1' ? 'selected' : '' ?>>Активные</option>
+                <option value="0" <?= ($filterActive ?? '') === '0' ? 'selected' : '' ?>>Неактивные</option>
+                <option value="all" <?= ($filterActive ?? '') === 'all' ? 'selected' : '' ?>>Все</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-sm btn-primary" type="submit">Показать</button>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= url('settings', ['tab' => 'users']) ?>">Сбросить</a>
+        </div>
+    </form>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead>
@@ -169,6 +209,35 @@ if ($canViewStats ?? false) {
         <div class="text-body-secondary small">Места проведения встреч</div>
         <a class="btn btn-primary btn-sm" href="<?= url('place_edit') ?>">Добавить место</a>
     </div>
+    <form method="get" action="<?= e(url('settings')) ?>" class="row g-2 align-items-end mb-3">
+        <input type="hidden" name="p" value="settings">
+        <input type="hidden" name="tab" value="places">
+        <div class="col-sm-6 col-md-4">
+            <label class="form-label small" for="pl_owner">Хозяин</label>
+            <select class="form-select form-select-sm" id="pl_owner" name="pl_owner">
+                <option value="all" <?= ($filterOwner ?? 'all') === 'all' ? 'selected' : '' ?>>Все</option>
+                <option value="none" <?= ($filterOwner ?? '') === 'none' ? 'selected' : '' ?>>Без хозяина</option>
+                <?php foreach (($placeOwners ?? []) as $ownerOption): ?>
+                    <option value="<?= (int)$ownerOption['id'] ?>"
+                        <?= (string)($filterOwner ?? '') === (string)$ownerOption['id'] ? 'selected' : '' ?>>
+                        <?= e(full_name($ownerOption)) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <label class="form-label small" for="pl_status">Статус</label>
+            <select class="form-select form-select-sm" id="pl_status" name="pl_status">
+                <option value="all" <?= ($filterPlaceStatus ?? 'all') === 'all' ? 'selected' : '' ?>>Все</option>
+                <option value="1" <?= ($filterPlaceStatus ?? '') === '1' ? 'selected' : '' ?>>Активные</option>
+                <option value="0" <?= ($filterPlaceStatus ?? '') === '0' ? 'selected' : '' ?>>Неактивные</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-sm btn-primary" type="submit">Показать</button>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= url('settings', ['tab' => 'places']) ?>">Сбросить</a>
+        </div>
+    </form>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead>
@@ -228,6 +297,54 @@ if ($canViewStats ?? false) {
         <div class="text-body-secondary small">Все встречи</div>
         <a class="btn btn-primary btn-sm" href="<?= url('meeting_edit') ?>">Добавить встречу</a>
     </div>
+    <?php
+    $monthLabels = [1 => 'Январь', 2 => 'Февраль', 3 => 'Март', 4 => 'Апрель',
+        5 => 'Май', 6 => 'Июнь', 7 => 'Июль', 8 => 'Август', 9 => 'Сентябрь',
+        10 => 'Октябрь', 11 => 'Ноябрь', 12 => 'Декабрь'];
+    ?>
+    <form method="get" action="<?= e(url('settings')) ?>" class="row g-2 align-items-end mb-3">
+        <input type="hidden" name="p" value="settings">
+        <input type="hidden" name="tab" value="meetings">
+        <div class="col-sm-3">
+            <label class="form-label small" for="mt_year">Год</label>
+            <select class="form-select form-select-sm" id="mt_year" name="mt_year">
+                <?php foreach (($meetingYears ?? [date('Y')]) as $yearOption): ?>
+                    <option value="<?= e((string)$yearOption) ?>"
+                        <?= (string)($filterYear ?? date('Y')) === (string)$yearOption ? 'selected' : '' ?>>
+                        <?= e((string)$yearOption) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-sm-3">
+            <label class="form-label small" for="mt_month">Месяц</label>
+            <select class="form-select form-select-sm" id="mt_month" name="mt_month">
+                <option value="all" <?= ($filterMonth ?? '') === 'all' ? 'selected' : '' ?>>Все</option>
+                <?php foreach ($monthLabels as $monthNum => $monthLabel): ?>
+                    <option value="<?= (int)$monthNum ?>"
+                        <?= (string)($filterMonth ?? date('n')) === (string)$monthNum ? 'selected' : '' ?>>
+                        <?= e($monthLabel) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-sm-3">
+            <label class="form-label small" for="mt_tag">Метка</label>
+            <select class="form-select form-select-sm" id="mt_tag" name="mt_tag">
+                <option value="">Все</option>
+                <?php foreach (($meetingTags ?? []) as $tagOption): ?>
+                    <option value="<?= e($tagOption) ?>"
+                        <?= ($filterTag ?? '') === $tagOption ? 'selected' : '' ?>>
+                        <?= e($tagOption) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-sm btn-primary" type="submit">Показать</button>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= url('settings', ['tab' => 'meetings']) ?>">Сбросить</a>
+        </div>
+    </form>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead>
