@@ -70,12 +70,30 @@ check('примечание ниже адреса', $addrPos !== false && $noteP
 check('перенос строки в примечании сохранён', strpos($html, 'Домофон 45#<br') !== false);
 check('шифртекст не попал на страницу', strpos($html, 'e1:') === false);
 
+echo "\nГлавная страница\n";
+$_GET = ['sel' => '2026-12-20'];
+ob_start();
+(new HomeController())->index();
+$home = (string)ob_get_clean();
+$hAddrPos = mb_strpos($home, 'ул. Ленина');
+$hNotePos = mb_strpos($home, 'Домофон 45#');
+check('в карточке встречи на главной есть примечание', $hNotePos !== false);
+check('в карточке примечание ниже адреса',
+    $hAddrPos !== false && $hNotePos !== false && $hNotePos > $hAddrPos);
+check('в карточке примечание с классом места', strpos($home, 'cms-place-note') !== false);
+
 echo "\nСтраница без примечания\n";
 Db::q("UPDATE places SET note = '' WHERE id = ?", [$placeId]);
+$_GET = ['id' => $meetingId];
 ob_start();
 (new MeetingController())->view();
 $html = (string)ob_get_clean();
-check('пустое примечание не выводится', strpos($html, 'cms-place-note') === false);
+check('пустое примечание не выводится на встрече', strpos($html, 'cms-place-note') === false);
+$_GET = ['sel' => '2026-12-20'];
+ob_start();
+(new HomeController())->index();
+$home = (string)ob_get_clean();
+check('пустое примечание не выводится в карточке', strpos($home, 'cms-place-note') === false);
 
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);

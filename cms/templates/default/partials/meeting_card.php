@@ -40,6 +40,9 @@ $maps = safe_url($meeting['geo_link'] ?? '') ?: yandex_maps_link($meeting);
                     <span><?= e(implode(', ', $address)) ?></span>
                 </div>
             <?php endif; ?>
+            <?php if (trim((string)($meeting['place_note'] ?? '')) !== ''): ?>
+                <div class="small text-body-secondary mt-1 cms-place-note"><?= nl2br(e((string)$meeting['place_note'])) ?></div>
+            <?php endif; ?>
             <?php $widget = yandex_map_widget($meeting); ?>
             <?php if ($widget !== ''): ?>
                 <div class="mt-2">
