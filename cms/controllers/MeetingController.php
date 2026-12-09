@@ -220,7 +220,13 @@ class MeetingController
             $data['parent_id'] = $prefillParent;
         }
         $data['parent_id'] = (int)($data['parent_id'] ?? 0);
-        $parents = meeting_container_options($id ?: null, $data, (int)$data['parent_id']);
+        // при редактировании показываем только родителей, покрывающих дату
+        // события; для нового события список полный (дата ещё может измениться)
+        $parents = meeting_container_options(
+            $id ?: null,
+            $id ? $data : null,
+            (int)$data['parent_id']
+        );
         if ($data['parent_id'] > 0 && !isset($parents[$data['parent_id']])) {
             // родитель мог быть удалён — просто не показываем выбор
             $data['parent_id'] = 0;
