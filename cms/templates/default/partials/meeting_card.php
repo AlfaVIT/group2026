@@ -18,6 +18,11 @@ $maps = safe_url($meeting['geo_link'] ?? '') ?: yandex_maps_link($meeting);
         </span>
     </a>
     <div class="card-body">
+        <?php if (meeting_kind($meeting) !== 'meeting'): ?>
+            <div class="mb-1">
+                <span class="badge text-bg-info"><?= e(meeting_kind_label(meeting_kind($meeting))) ?></span>
+            </div>
+        <?php endif; ?>
         <?php $cardTitle = $meeting['meeting_type'] !== '' ? $meeting['meeting_type'] : $meeting['topic']; ?>
         <?php if ($cardTitle !== ''): ?>
             <h5 class="card-title"><?= e($cardTitle) ?></h5>

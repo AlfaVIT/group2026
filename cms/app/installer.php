@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS place_photos (
 CREATE TABLE IF NOT EXISTS meetings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT NOT NULL,
+    parent_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL DEFAULT 'meeting',
     place_id INTEGER REFERENCES places(id) ON DELETE SET NULL,
     topic TEXT DEFAULT '',
     tag TEXT DEFAULT '',
@@ -261,7 +263,7 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_schedule', '{}')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '36')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '37')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
 
     // ключ шифрования создаётся сразу: без него данные некуда будет перешифровать.
@@ -289,7 +291,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 36) {
+        if ($version >= 37) {
             return;
         }
         if ($version >= 21) {
@@ -308,6 +310,7 @@ function run_migrations(): void
             migrate_v34();
             migrate_v35();
             migrate_v36();
+            migrate_v37();
             return;
         }
 
@@ -468,6 +471,7 @@ function run_migrations(): void
         migrate_v34();
         migrate_v35();
         migrate_v36();
+        migrate_v37();
     } catch (Throwable $e) {
     }
 }
@@ -780,6 +784,27 @@ function migrate_v36(): void
     Db::q("DELETE FROM settings WHERE key IN ('meetings_auto_days', 'meetings_auto_time')");
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '36')");
     Db::q("UPDATE settings SET value = '36' WHERE key = 'schema_version'");
+}
+
+/**
+ * v37: иерархия событий.
+ *
+ * parent_id — родительское событие (выезд/событие), kind — вид события:
+ * встреча (лист), выезд или событие (могут содержать вложенные).
+ * При удалении родителя дети остаются самостоятельными (ON DELETE SET NULL).
+ */
+function migrate_v37(): void
+{
+    $cols = array_column(Db::fetchAll('PRAGMA table_info(meetings)'), 'name');
+    if (!in_array('parent_id', $cols, true)) {
+        Db::q('ALTER TABLE meetings ADD COLUMN parent_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL');
+    }
+    if (!in_array('kind', $cols, true)) {
+        Db::q("ALTER TABLE meetings ADD COLUMN kind TEXT NOT NULL DEFAULT 'meeting'");
+    }
+    Db::q('CREATE INDEX IF NOT EXISTS idx_meetings_parent ON meetings(parent_id)');
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '37')");
+    Db::q("UPDATE settings SET value = '37' WHERE key = 'schema_version'");
 }
 
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */

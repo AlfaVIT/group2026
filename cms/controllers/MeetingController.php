@@ -149,10 +149,15 @@ class MeetingController
         $guestNames = meeting_guest_names((string)$meeting['guests']);
         $guestCount = count_meeting_guests((string)$meeting['guests']);
         $participantsCount = $presentCount + $guestCount;
+        $ancestors = meeting_ancestors($id);
+        $children = meeting_children($id);
 
         view('meeting', [
-            'title' => 'Встреча ' . rdate($meeting['date']),
+            'title' => (meeting_kind($meeting) !== 'meeting' ? meeting_kind_label(meeting_kind($meeting)) . ' ' : 'Встреча ')
+                . rdate($meeting['date']),
             'meeting' => $meeting,
+            'ancestors' => $ancestors,
+            'children' => $children,
             'roles' => $roles,
             'attendance' => $attendance,
             'expenses' => $expenses,
@@ -200,7 +205,26 @@ class MeetingController
             'materials' => '[]',
             'guests' => '',
             'stream_url' => '',
+            'kind' => 'meeting',
+            'parent_id' => '',
         ];
+
+        // Вид события и родитель: родителем может быть только выезд или событие.
+        $data['kind'] = (string)($data['kind'] ?? 'meeting');
+        if (!isset(MEETING_KINDS[$data['kind']])) {
+            $data['kind'] = 'meeting';
+        }
+        $prefillParent = (int)get_str('parent_id');
+        if ($prefillParent > 0 && (int)($data['parent_id'] ?? 0) === 0) {
+            $data['parent_id'] = $prefillParent;
+        }
+        $data['parent_id'] = (int)($data['parent_id'] ?? 0);
+        $parents = meeting_container_options($id ?: null);
+        if ($data['parent_id'] > 0 && !isset($parents[$data['parent_id']])) {
+            // родитель мог быть удалён — просто не показываем выбор
+            $data['parent_id'] = 0;
+        }
+        $hasChildren = $id ? meeting_has_children($id) : false;
 
         // в форме — только активные места; уже выбранное (в т.ч. у старой встречи)
         // показываем всегда, чтобы редактирование не теряло место
@@ -249,7 +273,7 @@ class MeetingController
         });
 
         view('meeting_edit', [
-            'title' => $meeting ? 'Редактирование встречи' : 'Новая встреча',
+            'title' => $meeting ? 'Редактирование встречи' : 'Новое событие',
             'meeting' => $meeting,
             'data' => $data,
             'serviceType' => meeting_service_type($data),
@@ -260,6 +284,9 @@ class MeetingController
             'guestIds' => $guestIds,
             'materials' => decode_materials($data['materials']),
             'seniorCandidates' => $seniorCandidates,
+            'parents' => $parents,
+            'kinds' => MEETING_KINDS,
+            'hasChildren' => $hasChildren,
         ]);
     }
 
@@ -283,6 +310,12 @@ class MeetingController
         $streamUrl = input('stream_url');
         $seniorUserId = (int)post('senior_user_id', 0);
 
+        $kind = input('kind', 'meeting');
+        if (!isset(MEETING_KINDS[$kind])) {
+            $kind = 'meeting';
+        }
+        $parentId = (int)post('parent_id', 0);
+
         $errors = [];
         $guestIds = array_values(array_unique(array_map('intval', (array)post('guests', []))));
         if ($guestIds) {
@@ -302,6 +335,14 @@ class MeetingController
 
         if ($date === '') {
             $errors[] = 'Укажите корректную дату проведения';
+        }
+        $kindError = meeting_kind_error($id, $kind);
+        if ($kindError !== null) {
+            $errors[] = $kindError;
+        }
+        $parentError = meeting_parent_error($id ?: null, $parentId);
+        if ($parentError !== null) {
+            $errors[] = $parentError;
         }
         if (mb_strlen($tag) > 50) {
             $errors[] = 'Метка встречи не длиннее 50 символов';
@@ -370,6 +411,8 @@ class MeetingController
                     'guests' => $guests,
                     'stream_url' => $streamUrl,
                     'senior_user_id' => $seniorUserId ?: null,
+                    'kind' => $kind,
+                    'parent_id' => $parentId,
                 ];
             }
             set_flash(implode('<br>', $errors), 'danger');
@@ -379,6 +422,8 @@ class MeetingController
         $data = [
             'date' => $date,
             'place_id' => $placeId ?: null,
+            'parent_id' => $parentId ?: null,
+            'kind' => $kind,
             'topic' => $topic,
             'tag' => $tag,
             'meeting_type' => $meetingType,

@@ -47,6 +47,35 @@ $isEdit = (bool)$meeting;
         </select>
     </div>
 
+    <div class="col-md-3">
+        <label class="form-label" for="kind">Вид события</label>
+        <select class="form-select" id="kind" name="kind">
+            <?php foreach (($kinds ?? MEETING_KINDS) as $kindKey => $kindLabel): ?>
+                <option value="<?= e($kindKey) ?>"
+                    <?= ($data['kind'] ?? 'meeting') === $kindKey ? 'selected' : '' ?>>
+                    <?= e($kindLabel) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+        <?php if (!empty($hasChildren)): ?>
+            <div class="form-text">Есть вложенные события — вид «Встреча» недоступен, пока они не отсоединены.</div>
+        <?php endif; ?>
+    </div>
+
+    <div class="col-md-9">
+        <label class="form-label" for="parent_id">Родительское событие</label>
+        <select class="form-select" id="parent_id" name="parent_id">
+            <option value="">— нет, самостоятельное —</option>
+            <?php foreach (($parents ?? []) as $parentKey => $parentLabel): ?>
+                <option value="<?= (int)$parentKey ?>"
+                    <?= (int)($data['parent_id'] ?? 0) === (int)$parentKey ? 'selected' : '' ?>>
+                    <?= e($parentLabel) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+        <div class="form-text">Родителем может быть выезд или событие. Встречу можно вложить в выезд.</div>
+    </div>
+
     <div class="col-md-6">
         <label class="form-label" for="meeting_type">Тип встречи</label>
         <input class="form-control" type="text" id="meeting_type" name="meeting_type" list="meetingTypeList"

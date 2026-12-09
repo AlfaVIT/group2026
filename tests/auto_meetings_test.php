@@ -58,7 +58,7 @@ function settingsValue(string $key): ?string
 
 echo "Установка\n";
 install_schema();
-eq('версия схемы', '36', settingsValue('schema_version'));
+eq('версия схемы', '37', settingsValue('schema_version'));
 eq('автосоздание выключено по умолчанию', '0', settingsValue('meetings_auto_enabled'));
 eq('расписание пустое', '{}', settingsValue('meetings_auto_schedule'));
 eq('настройки читаются', ['enabled' => false, 'schedule' => []], auto_meetings_settings());
@@ -68,7 +68,7 @@ Db::q("DELETE FROM settings WHERE key = 'meetings_auto_schedule'");
 Db::q("INSERT OR REPLACE INTO settings (key, value) VALUES ('meetings_auto_days', '[1,4]'), ('meetings_auto_time', '18:00')");
 Db::q("UPDATE settings SET value = '35' WHERE key = 'schema_version'");
 run_migrations();
-eq('версия схемы после миграции', '36', settingsValue('schema_version'));
+eq('версия схемы после миграции', '37', settingsValue('schema_version'));
 eq('расписание перенесено', '{"1":"18:00","4":"18:00"}', settingsValue('meetings_auto_schedule'));
 check('старые ключи удалены', settingsValue('meetings_auto_days') === null && settingsValue('meetings_auto_time') === null);
 

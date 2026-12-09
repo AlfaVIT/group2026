@@ -3,6 +3,9 @@ $m = $meeting;
 $address = address_parts($m, true);
 $maps = safe_url($m['geo_link'] ?? '') ?: yandex_maps_link($m);
 $materials = decode_materials($m['materials']);
+$kind = meeting_kind($m);
+$ancestors = $ancestors ?? [];
+$children = $children ?? [];
 $rolesByRole = [];
 foreach ($roles as $r) {
     $rolesByRole[$r['role']][] = $r;
@@ -16,9 +19,27 @@ foreach ($attendance as $a) {
     $attendanceByUser[$a['user_id']] = $a;
 }
 ?>
+<?php if ($ancestors): ?>
+    <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb small mb-0">
+            <?php foreach ($ancestors as $ancestor): ?>
+                <li class="breadcrumb-item">
+                    <a href="<?= url('meeting', ['id' => (int)$ancestor['id']]) ?>">
+                        <?= e(meeting_kind_label(meeting_kind($ancestor))) ?>:
+                        <?= e(meeting_title_text($ancestor)) ?>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+            <li class="breadcrumb-item active" aria-current="page"><?= e(meeting_title_text($m)) ?></li>
+        </ol>
+    </nav>
+<?php endif; ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0 d-flex align-items-center gap-2 flex-wrap">
         <?= rdate($m['date']) ?>
+        <?php if ($kind !== 'meeting'): ?>
+            <span class="badge text-bg-info"><?= e(meeting_kind_label($kind)) ?></span>
+        <?php endif; ?>
         <?php if ($m['tag'] !== ''): ?>
             <span class="tag-badge"><?= e($m['tag']) ?></span>
         <?php endif; ?>
@@ -147,6 +168,41 @@ foreach ($attendance as $a) {
                 </div>
             </div>
         </div>
+
+        <?php if (meeting_can_have_children($kind)): ?>
+            <div class="card shadow-sm mb-4">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-semibold">Вложенные события</span>
+                    <?php if (Auth::can('manage_meetings')): ?>
+                        <a class="btn btn-sm btn-outline-primary"
+                           href="<?= url('meeting_edit', ['parent_id' => (int)$m['id']]) ?>">Добавить вложенное</a>
+                    <?php endif; ?>
+                </div>
+                <div class="card-body">
+                    <?php if (!$children): ?>
+                        <p class="text-body-secondary small mb-0">Вложенных событий пока нет.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled mb-0">
+                            <?php $lastChild = count($children) - 1; ?>
+                            <?php foreach ($children as $childIndex => $child): ?>
+                                <li class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2<?= (int)$childIndex === $lastChild ? ' pb-0' : ' border-bottom' ?>">
+                                    <span>
+                                        <span class="badge text-bg-light text-uppercase small"><?= e(meeting_kind_label(meeting_kind($child))) ?></span>
+                                        <a href="<?= url('meeting', ['id' => (int)$child['id']]) ?>" class="text-decoration-none">
+                                            <?= e(date('d.m.Y H:i', strtotime((string)$child['date']))) ?>
+                                            — <?= e(meeting_title_text($child)) ?>
+                                        </a>
+                                    </span>
+                                    <?php if (($child['tag'] ?? '') !== ''): ?>
+                                        <span class="tag-badge"><?= e($child['tag']) ?></span>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <div class="card shadow-sm mb-4" id="note">
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
