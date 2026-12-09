@@ -11,11 +11,18 @@ $isEdit = (bool)$meeting;
         <input type="hidden" name="id" value="<?= (int)$meeting['id'] ?>">
     <?php endif; ?>
 
-    <div class="col-md-6">
-        <label class="form-label" for="date">Дата и время проведения</label>
-        <input class="form-control" type="datetime-local" id="date" name="date" required
-               value="<?= e($data['date']) ?>">
-    </div>
+        <div class="col-md-3">
+            <label class="form-label" for="date">Дата и время начала</label>
+            <input class="form-control" type="datetime-local" id="date" name="date" required
+                   value="<?= e($data['date']) ?>">
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label" for="date_end">По (окончание)</label>
+            <input class="form-control" type="datetime-local" id="date_end" name="date_end"
+                   value="<?= e($data['date_end'] ?? '') ?>">
+            <div class="form-text">Пусто — событие на один день.</div>
+        </div>
 
     <div class="col-md-6">
         <label class="form-label d-block">Текст служения</label>

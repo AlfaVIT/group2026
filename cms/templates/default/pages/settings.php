@@ -243,7 +243,7 @@ if ($canViewStats ?? false) {
             <tbody>
             <?php foreach ($meetings as $m): ?>
                 <tr>
-                    <td class="small"><?= rdate($m['date']) ?></td>
+                    <td class="small"><?= meeting_period_label($m) ?></td>
                     <td><?= e($m['topic']) ?: '—' ?></td>
                     <td><?= $m['tag'] !== '' ? '<span class="tag-badge">' . e($m['tag']) . '</span>' : '—' ?></td>
                     <td class="small"><?= e($m['place_title']) ?: '—' ?></td>

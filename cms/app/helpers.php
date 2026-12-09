@@ -1207,14 +1207,21 @@ function build_meeting_ics(array $meeting): string
     if ($ts === false) {
         $ts = time();
     }
+    $endTs = strtotime((string)($meeting['date_end'] ?? ''));
+    if ($endTs === false || $endTs <= $ts) {
+        $endTs = $ts + 2 * 3600;
+    }
     $start = date('Ymd\THis', $ts);
-    $end = date('Ymd\THis', $ts + 2 * 3600);
+    $end = date('Ymd\THis', $endTs);
     $stamp = gmdate('Ymd\THis\Z');
     $uid = 'meeting-' . (int)($meeting['id'] ?? 0) . '@group2026';
 
     $type = trim((string)($meeting['meeting_type'] ?? ''));
     $topic = trim((string)($meeting['topic'] ?? ''));
     $summary = $type !== '' ? $type : ($topic !== '' ? $topic : 'Встреча');
+    if (meeting_kind($meeting) !== 'meeting') {
+        $summary = meeting_kind_label(meeting_kind($meeting)) . ': ' . $summary;
+    }
 
     $address = implode(', ', address_parts($meeting, true));
 

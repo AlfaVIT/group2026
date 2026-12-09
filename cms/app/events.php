@@ -37,8 +37,135 @@ function meeting_can_have_children(string $kind): bool
     return in_array($kind, ['trip', 'event'], true);
 }
 
-/** Человекочитаемый заголовок события для списков и крошек. */
-function meeting_title_text(array $meeting): string
+/* ------------------------------------------------------------------ */
+/* Период события                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Начало события: календарный день (Y-m-d). */
+function meeting_day_start(array $meeting): string
+{
+    return substr((string)($meeting['date'] ?? ''), 0, 10);
+}
+
+/** Окончание события (datetime или date начала, если период не задан). */
+function meeting_end_date(array $meeting): string
+{
+    $end = trim((string)($meeting['date_end'] ?? ''));
+    return $end !== '' ? $end : (string)($meeting['date'] ?? '');
+}
+
+/** Последний календарный день события (Y-m-d). */
+function meeting_day_end(array $meeting): string
+{
+    return substr(meeting_end_date($meeting), 0, 10);
+}
+
+/** Занимает ли событие несколько календарных дней. */
+function meeting_is_multi_day(array $meeting): bool
+{
+    $start = meeting_day_start($meeting);
+    $end = meeting_day_end($meeting);
+    return $start !== '' && $end !== '' && $end > $start;
+}
+
+/** Количество календарных дней события (минимум 1). */
+function meeting_days_count(array $meeting): int
+{
+    $start = meeting_day_start($meeting);
+    $end = meeting_day_end($meeting);
+    if ($start === '' || $end === '') {
+        return 1;
+    }
+    $a = strtotime($start);
+    $b = strtotime($end);
+    if ($a === false || $b === false || $b < $a) {
+        return 1;
+    }
+    return (int)round(($b - $a) / 86400) + 1;
+}
+
+/** Идёт ли событие в этот календарный день (Y-m-d). */
+function meeting_occurs_on(array $meeting, string $day): bool
+{
+    $start = meeting_day_start($meeting);
+    $end = meeting_day_end($meeting);
+    return $start !== '' && $start <= $day && $end >= $day;
+}
+
+/** Пересекается ли событие с месяцем (YYYY-MM). */
+function meeting_occurs_in_month(array $meeting, string $month): bool
+{
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+        return false;
+    }
+    $start = meeting_day_start($meeting);
+    $end = meeting_day_end($meeting);
+    if ($start === '') {
+        return false;
+    }
+    return substr($start, 0, 7) <= $month && substr($end, 0, 7) >= $month;
+}
+
+/** SQL-выражение «дата окончания или дата начала» для выборок. */
+function meeting_end_sql(string $alias = 'm'): string
+{
+    return "COALESCE(NULLIF($alias.date_end, ''), $alias.date)";
+}
+
+/** Подпись периода: «пятница, 27 декабря» или «27–29 декабря 2026 года». */
+function meeting_period_label(array $meeting): string
+{
+    if (!meeting_is_multi_day($meeting)) {
+        return rdate((string)($meeting['date'] ?? ''));
+    }
+    static $months = [1 => 'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+        'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    $a = strtotime(meeting_day_start($meeting));
+    $b = strtotime(meeting_day_end($meeting));
+    if ($a === false || $b === false) {
+        return rdate((string)($meeting['date'] ?? ''));
+    }
+    if (date('Y-n', $a) === date('Y-n', $b)) {
+        $text = date('j', $a) . '–' . date('j', $b) . ' ' . $months[(int)date('n', $b)];
+    } else {
+        $text = date('j', $a) . ' ' . $months[(int)date('n', $a)]
+            . ' — ' . date('j', $b) . ' ' . $months[(int)date('n', $b)];
+    }
+    if ((int)date('Y', $b) !== (int)date('Y')) {
+        $text .= ' ' . date('Y', $b) . ' года';
+    }
+    return $text;
+}
+
+/** Подпись времени: «19:00» или «09:00 — 18:00» для многодневного события. */
+function meeting_time_label(array $meeting): string
+{
+    $start = strtotime((string)($meeting['date'] ?? ''));
+    if ($start === false) {
+        return '';
+    }
+    $startTime = date('H:i', $start);
+    if (!meeting_is_multi_day($meeting)) {
+        return $startTime;
+    }
+    $end = strtotime(meeting_end_date($meeting));
+    $endTime = $end !== false ? date('H:i', $end) : '';
+    return $endTime !== '' && $endTime !== $startTime ? $startTime . ' — ' . $endTime : $startTime;
+}
+
+/** Ошибка периода (окончание раньше начала) или null. */
+function meeting_dates_error(string $date, string $dateEnd): ?string
+{
+    if ($dateEnd === '' || $date === '') {
+        return null;
+    }
+    if ($dateEnd < $date) {
+        return 'Дата окончания не может быть раньше даты начала';
+    }
+    return null;
+}
+
+/** Человекочитаемый заголовок события для списков и крошек. */function meeting_title_text(array $meeting): string
 {
     $title = trim((string)($meeting['topic'] ?? ''));
     if ($title === '') {

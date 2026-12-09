@@ -51,7 +51,7 @@ function renderEvent(int $id): string
 
 echo "Установка\n";
 install_schema();
-eq('версия схемы', '37', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('версия схемы', '38', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 $cols = array_column(Db::fetchAll('PRAGMA table_info(meetings)'), 'name');
 check('колонки иерархии есть', in_array('parent_id', $cols, true) && in_array('kind', $cols, true), implode(',', $cols));
 

@@ -1,0 +1,144 @@
+<?php
+
+/**
+ * Тест многодневных событий (php tests/multi_day_events_test.php).
+ *
+ * Проверяет период события: сохранение даты окончания, попадание события в
+ * каждый день диапазона (главная и календарная полоса), запрет окончания
+ * раньше начала, автосоздание встреч не срабатывает в день выезда (выезд =
+ * «день занят»), ICS получает DTEND.
+ */
+
+$tmpDir = sys_get_temp_dir() . '/cms-multiday-' . getmypid();
+@mkdir($tmpDir, 0777, true);
+foreach (glob($tmpDir . '/*') ?: [] as $f) {
+    @unlink($f);
+}
+
+putenv('CMS_DB_PATH=' . $tmpDir . '/cms.sqlite');
+putenv('CMS_CRYPTO_KEY_FILE=' . $tmpDir . '/keys/master.key');
+putenv('CMS_CRYPTO=0');
+
+require dirname(__DIR__) . '/cms/app/init.php';
+
+$failures = 0;
+$checks = 0;
+
+function check(string $name, bool $ok, string $detail = ''): void
+{
+    global $failures, $checks;
+    $checks++;
+    if ($ok) {
+        echo "  ok   $name\n";
+        return;
+    }
+    $failures++;
+    echo "  FAIL $name" . ($detail !== '' ? " ($detail)" : '') . "\n";
+}
+
+function eq(string $name, $expected, $actual): void
+{
+    check($name, $expected === $actual, 'ожидалось ' . var_export($expected, true) . ', получено ' . var_export($actual, true));
+}
+
+function renderHome(array $get): string
+{
+    $_GET = $get;
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    ob_start();
+    (new HomeController())->index();
+    return (string)ob_get_clean();
+}
+
+function stripDays(string $month): array
+{
+    $method = new ReflectionMethod(HomeController::class, 'stripData');
+    $method->setAccessible(true);
+    $data = $method->invoke(new HomeController(), $month, null);
+    return $data['meetingDays'];
+}
+
+echo "Установка\n";
+install_schema();
+eq('версия схемы', '38', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+$cols = array_column(Db::fetchAll('PRAGMA table_info(meetings)'), 'name');
+check('колонка date_end есть', in_array('date_end', $cols, true), implode(',', $cols));
+
+$uid = Db::insert('users', [
+    'address_term' => 'брат', 'name' => 'Иван', 'role' => 'Старший',
+    'password_hash' => password_hash('x', PASSWORD_DEFAULT), 'is_active' => 1,
+]);
+$_SESSION['uid'] = $uid;
+
+echo "\nПериод\n";
+$trip = [
+    'id' => 1, 'date' => '2026-12-27T09:00', 'date_end' => '2026-12-29T18:00',
+    'kind' => 'trip', 'topic' => 'Коломна',
+];
+check('событие многодневное', meeting_is_multi_day($trip));
+eq('дней в периоде', 3, meeting_days_count($trip));
+check('идёт 28-го', meeting_occurs_on($trip, '2026-12-28'));
+check('не идёт 30-го', !meeting_occurs_on($trip, '2026-12-30'));
+check('пересекается с декабрём', meeting_occurs_in_month($trip, '2026-12'));
+check('не пересекается с ноябрём', !meeting_occurs_in_month($trip, '2026-11'));
+eq('окончание по умолчанию — начало', '2026-12-27T09:00',
+    meeting_end_date(['date' => '2026-12-27T09:00', 'date_end' => '']));
+eq('однодневное — не многодневное', false,
+    meeting_is_multi_day(['date' => '2026-12-27T09:00', 'date_end' => '']));
+check('окончание раньше начала — ошибка', meeting_dates_error('2026-12-27T09:00', '2026-12-26T09:00') !== null);
+check('окончание позже начала — норма', meeting_dates_error('2026-12-27T09:00', '2026-12-29T18:00') === null);
+
+echo "\nГлавная: событие видно в каждом дне периода\n";
+$tripId = Db::insert('meetings', [
+    'date' => '2026-12-27T09:00', 'date_end' => '2026-12-29T18:00',
+    'kind' => 'trip', 'topic' => 'Коломна',
+]);
+foreach (['2026-12-27', '2026-12-28', '2026-12-29'] as $day) {
+    $html = renderHome(['sel' => $day]);
+    check('27–29: карточка в ' . $day, strpos($html, 'id="meeting-' . $tripId . '"') !== false);
+}
+$html = renderHome(['sel' => '2026-12-30']);
+check('30-го карточки нет', strpos($html, 'id="meeting-' . $tripId . '"') === false);
+
+echo "\nКалендарная полоса\n";
+Db::q('DELETE FROM meetings');
+Db::insert('meetings', [
+    'date' => '2026-12-27T09:00', 'date_end' => '2026-12-29T18:00', 'kind' => 'trip',
+]);
+$days = stripDays('2026-12');
+check('27 отмечен', !empty($days['2026-12-27']));
+check('28 отмечен', !empty($days['2026-12-28']));
+check('29 отмечен', !empty($days['2026-12-29']));
+check('30 не отмечен', empty($days['2026-12-30']));
+
+echo "\nАвтосоздание встреч не дублирует день выезда\n";
+Db::q('DELETE FROM meetings');
+Db::insert('meetings', [
+    'date' => '2026-12-27T00:00', 'date_end' => '2026-12-29T23:59', 'kind' => 'trip',
+]);
+$now = strtotime('2026-12-01 10:00:00');
+$cfg = ['enabled' => true, 'schedule' => [7 => '19:00']]; // воскресенья
+$res = auto_meetings_run(false, $now, $cfg);
+// воскресенья декабря 2026: 6, 13, 20, 27 — 27-е попадает в выезд и пропускается
+eq('создано 3 встречи (27-е занято выездом)', 3, count($res['created']));
+check('27-е не создано', !in_array('2026-12-27', $res['created'], true));
+eq('всего событий', 4, (int)Db::value('SELECT COUNT(*) FROM meetings'));
+
+echo "\nICS\n";
+$ics = build_meeting_ics([
+    'id' => 5, 'date' => '2026-12-27T09:00', 'date_end' => '2026-12-29T18:00',
+    'kind' => 'trip', 'topic' => 'Коломна',
+    'street' => '', 'house' => '', 'house_letter' => '', 'locality' => '',
+]);
+check('DTSTART начала', strpos($ics, 'DTSTART;TZID=Europe/Moscow:20261227T090000') !== false);
+check('DTEND окончания', strpos($ics, 'DTEND;TZID=Europe/Moscow:20261229T180000') !== false);
+check('в описании вид события', strpos($ics, 'Выезд') !== false);
+
+foreach (glob($tmpDir . '/*') ?: [] as $f) {
+    @unlink($f);
+}
+@rmdir($tmpDir . '/keys');
+@rmdir($tmpDir);
+
+echo "\n" . ($failures === 0 ? "Все проверки пройдены ($checks)" : "Провалено $failures из $checks") . "\n";
+exit($failures === 0 ? 0 : 1);

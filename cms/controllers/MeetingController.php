@@ -154,7 +154,7 @@ class MeetingController
 
         view('meeting', [
             'title' => (meeting_kind($meeting) !== 'meeting' ? meeting_kind_label(meeting_kind($meeting)) . ' ' : 'Встреча ')
-                . rdate($meeting['date']),
+                . meeting_period_label($meeting),
             'meeting' => $meeting,
             'ancestors' => $ancestors,
             'children' => $children,
@@ -198,6 +198,7 @@ class MeetingController
 
         $data = $prev ?? $meeting ?? [
             'date' => date('Y-m-d\TH:i', strtotime('+1 week')),
+            'date_end' => '',
             'place_id' => '',
             'topic' => '',
             'tag' => '',
@@ -299,6 +300,17 @@ class MeetingController
         $dateRaw = input('date');
         $dateTs = $dateRaw !== '' ? strtotime($dateRaw) : false;
         $date = $dateTs !== false ? date('Y-m-d\TH:i', $dateTs) : '';
+        $dateEndRaw = input('date_end');
+        $dateEnd = '';
+        if ($dateEndRaw !== '') {
+            $dateEndTs = strtotime($dateEndRaw);
+            if ($dateEndTs !== false) {
+                $dateEnd = date('Y-m-d\TH:i', $dateEndTs);
+                if ($dateEnd === $date) {
+                    $dateEnd = ''; // тот же момент — период не нужен
+                }
+            }
+        }
         $topic = input('topic');
         $tag = trim(input('tag'));
         $meetingType = trim(input('meeting_type'));
@@ -335,6 +347,13 @@ class MeetingController
 
         if ($date === '') {
             $errors[] = 'Укажите корректную дату проведения';
+        }
+        if ($dateEndRaw !== '' && $dateEnd === '') {
+            $errors[] = 'Укажите корректную дату окончания';
+        }
+        $datesError = meeting_dates_error($date, $dateEnd);
+        if ($datesError !== null) {
+            $errors[] = $datesError;
         }
         $kindError = meeting_kind_error($id, $kind);
         if ($kindError !== null) {
@@ -402,6 +421,7 @@ class MeetingController
             if (!is_ajax()) {
                 $_SESSION['meeting_form'] = [
                     'date' => $date,
+                    'date_end' => $dateEnd,
                     'place_id' => $placeId,
                     'topic' => $topic,
                     'tag' => $tag,
@@ -421,6 +441,7 @@ class MeetingController
 
         $data = [
             'date' => $date,
+            'date_end' => $dateEnd !== '' ? $dateEnd : null,
             'place_id' => $placeId ?: null,
             'parent_id' => $parentId ?: null,
             'kind' => $kind,

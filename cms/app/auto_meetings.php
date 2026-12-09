@@ -56,8 +56,10 @@ function auto_meetings_settings(): array
 function auto_meetings_day_taken(string $ymd): bool
 {
     return (int)(Db::value(
-        'SELECT COUNT(*) FROM meetings WHERE substr(date, 1, 10) = ?',
-        [$ymd]
+        'SELECT COUNT(*) FROM meetings
+         WHERE substr(date, 1, 10) <= ?
+           AND substr(COALESCE(NULLIF(date_end, \'\'), date), 1, 10) >= ?',
+        [$ymd, $ymd]
     ) ?? 0) > 0;
 }
 

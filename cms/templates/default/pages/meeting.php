@@ -36,7 +36,7 @@ foreach ($attendance as $a) {
 <?php endif; ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0 d-flex align-items-center gap-2 flex-wrap">
-        <?= rdate($m['date']) ?>
+        <?= meeting_period_label($m) ?>
         <?php if ($kind !== 'meeting'): ?>
             <span class="badge text-bg-info"><?= e(meeting_kind_label($kind)) ?></span>
         <?php endif; ?>
@@ -112,10 +112,22 @@ foreach ($attendance as $a) {
                     </div>
                 <?php endif; ?>
 
-                <div class="mb-2">
-                    <span class="text-body-secondary">Время начала:</span>
-                    <span class="fw-semibold"><?= e(date('H:i', strtotime((string)$m['date']))) ?></span>
-                </div>
+                <?php if (meeting_is_multi_day($m)): ?>
+                    <div class="mb-2">
+                        <span class="text-body-secondary">Начало:</span>
+                        <span class="fw-semibold"><?= e(date('d.m.Y H:i', strtotime((string)$m['date']))) ?></span>
+                        <span class="text-body-secondary ms-2">Окончание:</span>
+                        <span class="fw-semibold"><?= e(date('d.m.Y H:i', strtotime(meeting_end_date($m)))) ?></span>
+                        <span class="text-body-secondary ms-2">
+                            (<?= (int)meeting_days_count($m) ?> <?= e(plural_ru(meeting_days_count($m), 'день', 'дня', 'дней')) ?>)
+                        </span>
+                    </div>
+                <?php else: ?>
+                    <div class="mb-2">
+                        <span class="text-body-secondary">Время начала:</span>
+                        <span class="fw-semibold"><?= e(date('H:i', strtotime((string)$m['date']))) ?></span>
+                    </div>
+                <?php endif; ?>
 
                 <?php if ($m['meeting_type'] !== '' && $m['topic'] !== ''): ?>
                     <div class="mt-2 small"><span class="text-body-secondary">Тема:</span> <?= e($m['topic']) ?></div>

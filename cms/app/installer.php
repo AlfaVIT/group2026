@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS place_photos (
 CREATE TABLE IF NOT EXISTS meetings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT NOT NULL,
+    date_end TEXT,
     parent_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL,
     kind TEXT NOT NULL DEFAULT 'meeting',
     place_id INTEGER REFERENCES places(id) ON DELETE SET NULL,
@@ -263,7 +264,7 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_schedule', '{}')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '37')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '38')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
 
     // ключ шифрования создаётся сразу: без него данные некуда будет перешифровать.
@@ -291,7 +292,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 37) {
+        if ($version >= 38) {
             return;
         }
         if ($version >= 21) {
@@ -311,6 +312,7 @@ function run_migrations(): void
             migrate_v35();
             migrate_v36();
             migrate_v37();
+            migrate_v38();
             return;
         }
 
@@ -472,6 +474,7 @@ function run_migrations(): void
         migrate_v35();
         migrate_v36();
         migrate_v37();
+        migrate_v38();
     } catch (Throwable $e) {
     }
 }
@@ -805,6 +808,22 @@ function migrate_v37(): void
     Db::q('CREATE INDEX IF NOT EXISTS idx_meetings_parent ON meetings(parent_id)');
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '37')");
     Db::q("UPDATE settings SET value = '37' WHERE key = 'schema_version'");
+}
+
+/**
+ * v38: многодневные события — дата окончания.
+ *
+ * date_end пустой у обычных встреч; если задан, событие занимает диапазон
+ * с date по date_end включительно.
+ */
+function migrate_v38(): void
+{
+    $cols = array_column(Db::fetchAll('PRAGMA table_info(meetings)'), 'name');
+    if (!in_array('date_end', $cols, true)) {
+        Db::q('ALTER TABLE meetings ADD COLUMN date_end TEXT');
+    }
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '38')");
+    Db::q("UPDATE settings SET value = '38' WHERE key = 'schema_version'");
 }
 
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */

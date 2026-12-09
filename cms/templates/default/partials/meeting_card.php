@@ -8,12 +8,12 @@ $maps = safe_url($meeting['geo_link'] ?? '') ?: yandex_maps_link($meeting);
     <a class="card-header card-header-link d-flex flex-wrap justify-content-between align-items-center gap-2"
        href="<?= url('meeting', ['id' => (int)$meeting['id']]) ?>"
        title="Открыть страницу встречи">
-        <span class="fw-semibold"><?= rdate($meeting['date']) ?></span>
+        <span class="fw-semibold"><?= meeting_period_label($meeting) ?></span>
         <span class="d-flex align-items-center gap-2">
             <?php if ($meeting['tag'] !== ''): ?>
                 <span class="tag-badge"><?= e($meeting['tag']) ?></span>
             <?php endif; ?>
-            <span class="small text-body-secondary"><?= e(date('H:i', strtotime($meeting['date']))) ?></span>
+            <span class="small text-body-secondary"><?= e(meeting_time_label($meeting)) ?></span>
             <span class="cms-card-arrow" aria-hidden="true">›</span>
         </span>
     </a>

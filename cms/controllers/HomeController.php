@@ -20,7 +20,7 @@ class HomeController
         $selected = null;
         if ($sel) {
             foreach (array_merge($data['upcoming'], $data['past']) as $meeting) {
-                if (substr($meeting['date'], 0, 10) === $sel) {
+                if (meeting_occurs_on($meeting, $sel)) {
                     $selected = $meeting;
                     break;
                 }
@@ -31,7 +31,7 @@ class HomeController
             // в прошедшие месяцы встреч в upcoming нет — ищем и среди прошедших,
             // иначе при листании календаря назад карточка не показывается
             foreach (array_merge($data['upcoming'], $data['past']) as $meeting) {
-                if (substr($meeting['date'], 0, 7) === $mParam) {
+                if (meeting_occurs_in_month($meeting, $mParam)) {
                     $selected = $meeting;
                     break;
                 }
@@ -41,7 +41,25 @@ class HomeController
         // В день может быть несколько встреч: показываем все в хронологическом
         // порядке. Список дня берём напрямую из базы — он не ограничен
         // «последними 30 встречами главной».
-        $selectedDate = $selected ? substr((string)$selected['date'], 0, 10) : ($sel ?: null);
+        $selectedDate = null;
+        if ($sel) {
+            $selectedDate = $sel;
+        } elseif ($selected) {
+            $selectedDate = meeting_day_start($selected);
+            // многодневное событие, идущее сегодня, показываем на сегодняшнем дне
+            if (meeting_occurs_on($selected, today())) {
+                $selectedDate = today();
+            }
+            if ($mParam) {
+                $monthFirst = $mParam . '-01';
+                $monthLast = date('Y-m-t', strtotime($monthFirst));
+                if ($selectedDate < $monthFirst) {
+                    $selectedDate = $monthFirst;
+                } elseif ($selectedDate > $monthLast) {
+                    $selectedDate = $monthLast;
+                }
+            }
+        }
         $selectedMeetings = $selectedDate ? $this->meetingsByDate($selectedDate) : [];
         if ($selectedMeetings) {
             $selected = $selectedMeetings[0];
@@ -53,8 +71,7 @@ class HomeController
             $selected = null;
         }
 
-        $stripMonth = $mParam
-            ?? ($sel ? substr($sel, 0, 7) : ($selected ? substr($selected['date'], 0, 7) : null));
+        $stripMonth = $mParam ?? ($selectedDate ? substr($selectedDate, 0, 7) : null);
 
         $monthNames = [1 => 'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
             'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -131,7 +148,7 @@ class HomeController
 
         view('home', [
             'title' => Setting::siteName(),
-            'strip' => $this->stripData($stripMonth, $sel ?? ($selected ? substr($selected['date'], 0, 10) : null)),
+            'strip' => $this->stripData($stripMonth, $selectedDate),
             'selected' => $selected,
             'selectedMeetings' => $selectedMeetings,
             'upcoming' => $data['upcoming'],
@@ -160,7 +177,8 @@ class HomeController
              FROM meetings m
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
-             WHERE substr(m.date, 1, 10) = :day
+             WHERE substr(m.date, 1, 10) <= :day
+               AND substr(' . meeting_end_sql('m') . ', 1, 10) >= :day
              ORDER BY m.date ASC, m.id ASC',
             [':day' => $date]
         );
@@ -181,7 +199,7 @@ class HomeController
              FROM meetings m
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
-             WHERE m.date >= :today
+             WHERE ' . meeting_end_sql('m') . ' >= :today
              ORDER BY m.date ASC, m.id DESC
              LIMIT 30',
             [':today' => $today]
@@ -198,7 +216,7 @@ class HomeController
              FROM meetings m
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
-             WHERE m.date < :today
+             WHERE ' . meeting_end_sql('m') . ' < :today
              ORDER BY m.date DESC
              LIMIT 30',
             [':today' => $today]
@@ -282,10 +300,31 @@ class HomeController
         $firstDow = (int)date('N', mktime(0, 0, 0, $month, 1, $year));
 
         $from = $year . '-' . str_pad((string)$month, 2, '0', STR_PAD_LEFT) . '-01';
-        $to = $year . '-' . str_pad((string)$month, 2, '0', STR_PAD_LEFT) . '-' . $days . 'T23:59';
+        $to = $year . '-' . str_pad((string)$month, 2, '0', STR_PAD_LEFT) . '-' . $days;
         $meetingDays = [];
-        foreach (Db::fetchAll('SELECT date FROM meetings WHERE date >= :from AND date <= :to', [':from' => $from, ':to' => $to]) as $row) {
-            $meetingDays[substr($row['date'], 0, 10)] = true;
+        // Многодневные события отмечаем во всех днях, которые они занимают.
+        $rows = Db::fetchAll(
+            'SELECT m.date, m.date_end FROM meetings m
+             WHERE substr(m.date, 1, 10) <= :to
+               AND substr(' . meeting_end_sql('m') . ', 1, 10) >= :from',
+            [':from' => $from, ':to' => $to]
+        );
+        foreach ($rows as $row) {
+            $dayStart = substr((string)$row['date'], 0, 10);
+            $dayEnd = substr(meeting_end_date($row), 0, 10);
+            if ($dayStart < $from) {
+                $dayStart = $from;
+            }
+            if ($dayEnd > $to) {
+                $dayEnd = $to;
+            }
+            $ts = strtotime($dayStart);
+            $last = strtotime($dayEnd);
+            $guard = 0;
+            while ($ts !== false && $last !== false && $ts <= $last && $guard++ < 370) {
+                $meetingDays[date('Y-m-d', $ts)] = true;
+                $ts = strtotime('+1 day', $ts);
+            }
         }
 
         $prevTs = mktime(0, 0, 0, $month - 1, 1, $year);
