@@ -16,14 +16,17 @@
 
 <?php partial('calendar_strip', ['strip' => $strip + ['page' => 'home']]); ?>
 
-<?php if ($selected): ?>
-    <h2 class="h5 mb-3">Выбранная встреча</h2>
-    <?php partial('meeting_card', [
-        'meeting' => $selected,
-        'roleAssignment' => $roleAssignment,
-        'attendanceSummary' => $attendanceSummary,
-        'myAttendance' => $myAttendance,
-    ]); ?>
+<?php if ($selectedMeetings ?? ($selected ? [$selected] : [])): ?>
+    <?php $dayMeetings = $selectedMeetings ?? [$selected]; ?>
+    <h2 class="h5 mb-3"><?= count($dayMeetings) > 1 ? 'Встречи этого дня' : 'Выбранная встреча' ?></h2>
+    <?php foreach ($dayMeetings as $meetingCard): ?>
+        <?php partial('meeting_card', [
+            'meeting' => $meetingCard,
+            'roleAssignment' => $roleAssignment,
+            'attendanceSummary' => $attendanceSummary,
+            'myAttendance' => $myAttendance,
+        ]); ?>
+    <?php endforeach; ?>
 <?php else: ?>
     <div class="alert alert-info">
         <?= $upcoming || $past

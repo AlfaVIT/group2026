@@ -4,7 +4,7 @@ $roles = $roleAssignment[$meeting['id']] ?? [];
 $address = address_parts($meeting, true);
 $maps = safe_url($meeting['geo_link'] ?? '') ?: yandex_maps_link($meeting);
 ?>
-<div class="card shadow-sm meeting-card" id="meeting-<?= (int)$meeting['id'] ?>">
+<div class="card shadow-sm meeting-card mb-3" id="meeting-<?= (int)$meeting['id'] ?>">
     <a class="card-header card-header-link d-flex flex-wrap justify-content-between align-items-center gap-2"
        href="<?= url('meeting', ['id' => (int)$meeting['id']]) ?>"
        title="Открыть страницу встречи">

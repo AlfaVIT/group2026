@@ -38,15 +38,19 @@ class HomeController
             }
         }
 
-        // встреча может быть старше 30 последних — тогда ищем её по дате напрямую
-        if (!$selected && $sel) {
-            $selected = $this->meetingByDate($sel);
-            if ($selected) {
-                $extra = $this->withSummary([$selected]);
-                $data['attendanceSummary'] += $extra['attendanceSummary'];
-                $data['roleAssignment'] += $extra['roleAssignment'];
-                $data['myAttendance'] += $extra['myAttendance'];
-            }
+        // В день может быть несколько встреч: показываем все в хронологическом
+        // порядке. Список дня берём напрямую из базы — он не ограничен
+        // «последними 30 встречами главной».
+        $selectedDate = $selected ? substr((string)$selected['date'], 0, 10) : ($sel ?: null);
+        $selectedMeetings = $selectedDate ? $this->meetingsByDate($selectedDate) : [];
+        if ($selectedMeetings) {
+            $selected = $selectedMeetings[0];
+            $extra = $this->withSummary($selectedMeetings);
+            $data['attendanceSummary'] += $extra['attendanceSummary'];
+            $data['roleAssignment'] += $extra['roleAssignment'];
+            $data['myAttendance'] += $extra['myAttendance'];
+        } else {
+            $selected = null;
         }
 
         $stripMonth = $mParam
@@ -129,6 +133,7 @@ class HomeController
             'title' => Setting::siteName(),
             'strip' => $this->stripData($stripMonth, $sel ?? ($selected ? substr($selected['date'], 0, 10) : null)),
             'selected' => $selected,
+            'selectedMeetings' => $selectedMeetings,
             'upcoming' => $data['upcoming'],
             'past' => $data['past'],
             'attendanceSummary' => $data['attendanceSummary'],
@@ -141,10 +146,10 @@ class HomeController
         ]);
     }
 
-    /** Встреча по конкретной дате (YYYY-MM-DD) — для выбора старой даты в календаре. */
-    private function meetingByDate(string $date): ?array
+    /** Все встречи конкретного дня (YYYY-MM-DD) в хронологическом порядке. */
+    private function meetingsByDate(string $date): array
     {
-        return Db::fetch(
+        return Db::fetchAll(
             'SELECT m.*, p.title AS place_title, p.region, p.district, p.locality, p.street,
                     p.house, p.house_letter, p.entrance, p.floor, p.apartment, p.intercom,
                     p.geo_link, p.note AS place_note,
@@ -156,10 +161,9 @@ class HomeController
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
              WHERE substr(m.date, 1, 10) = :day
-             ORDER BY m.date ASC, m.id DESC
-             LIMIT 1',
+             ORDER BY m.date ASC, m.id ASC',
             [':day' => $date]
-        ) ?: null;
+        );
     }
 
     private function meetingsData(): array
