@@ -286,16 +286,35 @@ function meeting_ancestors(int $id): array
     return $chain;
 }
 
+/** Содержит ли родитель период дочернего события (по календарным дням). */
+function meeting_parent_covers(array $parent, array $child): bool
+{
+    $childStart = meeting_day_start($child);
+    if ($childStart === '') {
+        return true;
+    }
+    $childEnd = meeting_day_end($child);
+    $parentStart = meeting_day_start($parent);
+    $parentEnd = meeting_day_end($parent);
+    return $parentStart !== '' && $parentEnd !== ''
+        && $parentStart <= $childStart && $parentEnd >= $childEnd;
+}
+
 /**
  * Варианты для выбора родителя: «Выезд 27.12.2026 09:00 — Коломна → День 2 …».
  * Исключает само событие и всех его потомков (иначе получится цикл).
  *
+ * $current — данные редактируемого события: показываем только те выезды и
+ * события, период которых содержит дату (и окончание) этого события.
+ * $keepId — уже выбранный родитель: его оставляем в списке даже если период
+ * не подходит, чтобы не потерять связь молча (в подписи будет пометка).
+ *
  * @return array<int, string> id => подпись с путём
  */
-function meeting_container_options(?int $excludeId = null): array
+function meeting_container_options(?int $excludeId = null, ?array $current = null, ?int $keepId = null): array
 {
     $rows = Db::fetchAll(
-        "SELECT id, kind, date, topic, meeting_type, parent_id
+        "SELECT id, kind, date, date_end, topic, meeting_type, parent_id
          FROM meetings WHERE kind IN ('trip', 'event') ORDER BY date ASC, id ASC"
     );
     $byId = [];
@@ -332,7 +351,11 @@ function meeting_container_options(?int $excludeId = null): array
         if (isset($skip[$id])) {
             continue;
         }
-        $options[$id] = $build($id);
+        $covered = $current === null ? true : meeting_parent_covers($row, $current);
+        if (!$covered && $id !== $keepId) {
+            continue;
+        }
+        $options[$id] = $build($id) . ($covered ? '' : ' — дата вне периода');
     }
     return $options;
 }

@@ -112,6 +112,10 @@ $html = renderSettings(['tab' => 'places', 'pl_owner' => 'none', 'pl_status' => 
 check('без хозяина — только свободное',
     has($html, 'ДомБезХозяина') && !has($html, 'ДомСХозяином') && !has($html, 'НеактивноеМесто'));
 
+$html = renderSettings(['tab' => 'places', 'pl_owner' => 'yes', 'pl_status' => 'all']);
+check('с хозяином — только места с хозяином',
+    has($html, 'ДомСХозяином') && has($html, 'НеактивноеМесто') && !has($html, 'ДомБезХозяина'));
+
 $html = renderSettings(['tab' => 'places', 'pl_owner' => (string)$assistant, 'pl_status' => 'all']);
 check('хозяин — помощник', has($html, 'НеактивноеМесто') && !has($html, 'ДомСХозяином'));
 

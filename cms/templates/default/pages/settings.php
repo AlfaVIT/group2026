@@ -216,6 +216,7 @@ if ($canViewStats ?? false) {
             <label class="form-label small" for="pl_owner">Хозяин</label>
             <select class="form-select form-select-sm" id="pl_owner" name="pl_owner">
                 <option value="all" <?= ($filterOwner ?? 'all') === 'all' ? 'selected' : '' ?>>Все</option>
+                <option value="yes" <?= ($filterOwner ?? '') === 'yes' ? 'selected' : '' ?>>С хозяином</option>
                 <option value="none" <?= ($filterOwner ?? '') === 'none' ? 'selected' : '' ?>>Без хозяина</option>
                 <?php foreach (($placeOwners ?? []) as $ownerOption): ?>
                     <option value="<?= (int)$ownerOption['id'] ?>"

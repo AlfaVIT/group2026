@@ -100,6 +100,36 @@ foreach (['2026-12-27', '2026-12-28', '2026-12-29'] as $day) {
 $html = renderHome(['sel' => '2026-12-30']);
 check('30-го карточки нет', strpos($html, 'id="meeting-' . $tripId . '"') === false);
 
+echo "\nВыбор родителя по дате\n";
+$janTripId = Db::insert('meetings', [
+    'date' => '2027-01-10T09:00', 'kind' => 'trip', 'topic' => 'ЯнварьПоездка',
+]);
+$options = meeting_container_options(null, ['date' => '2026-12-28T19:00']);
+check('покрывающий родитель предлагается', isset($options[$tripId]));
+check('непокрывающий родитель скрыт', !isset($options[$janTripId]));
+
+$options = meeting_container_options(null, ['date' => '2026-12-30T19:00']);
+check('дата вне периода — родитель не предлагается', !isset($options[$tripId]));
+
+$options = meeting_container_options(null, ['date' => '2026-12-30T19:00'], $tripId);
+check('выбранный родитель остаётся с пометкой',
+    isset($options[$tripId]) && strpos((string)$options[$tripId], 'вне периода') !== false);
+
+$options = meeting_container_options(null, [
+    'date' => '2026-12-28T19:00', 'date_end' => '2026-12-30T18:00',
+]);
+check('многодневный ребёнок не влезает в короткий период', !isset($options[$tripId]));
+
+$child = Db::insert('meetings', ['date' => '2026-12-28T19:00', 'kind' => 'meeting', 'topic' => 'Дочерняя']);
+$_GET = ['id' => (string)$child];
+ob_start();
+(new MeetingController())->edit();
+$form = (string)ob_get_clean();
+check('в форме только покрывающий родитель',
+    strpos($form, 'Коломна') !== false && strpos($form, 'ЯнварьПоездка') === false);
+Db::q('DELETE FROM meetings WHERE id = ?', [$child]);
+Db::q('DELETE FROM meetings WHERE id = ?', [$janTripId]);
+
 echo "\nКалендарная полоса\n";
 Db::q('DELETE FROM meetings');
 Db::insert('meetings', [

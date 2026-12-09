@@ -35,7 +35,7 @@ class SettingsController
         }
 
         $filterOwner = get_str('pl_owner', 'all');
-        if ($filterOwner !== 'none' && $filterOwner !== 'all' && (int)$filterOwner <= 0) {
+        if (!in_array($filterOwner, ['none', 'yes', 'all'], true) && (int)$filterOwner <= 0) {
             $filterOwner = 'all';
         }
         $filterPlaceStatus = get_str('pl_status', 'all');
@@ -83,6 +83,8 @@ class SettingsController
         $placeParams = [];
         if ($filterOwner === 'none') {
             $placeWhere[] = 'p.owner_id IS NULL';
+        } elseif ($filterOwner === 'yes') {
+            $placeWhere[] = 'p.owner_id IS NOT NULL';
         } elseif ($filterOwner !== 'all') {
             $placeWhere[] = 'p.owner_id = ?';
             $placeParams[] = (int)$filterOwner;
