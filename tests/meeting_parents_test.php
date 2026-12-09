@@ -124,6 +124,7 @@ check('родитель выбран', (bool)preg_match('~value="' . $cover . '"
 echo "\nJS\n";
 $js = (string)file_get_contents(dirname(__DIR__) . '/cms/assets/js/app.js');
 check('скрипт пересчёта есть', strpos($js, "data('parents-url')") !== false);
+check('автовыбор единственного родителя', strpos($js, 'options.length === 1') !== false);
 
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);

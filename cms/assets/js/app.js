@@ -1155,13 +1155,19 @@
                 }
                 $parent.empty();
                 $parent.append($('<option>').val('').text('— нет, самостоятельное —'));
-                $.each(data.options || [], function (i, option) {
+                var options = data.options || [];
+                $.each(options, function (i, option) {
                     var $option = $('<option>').val(option.id).text(option.label);
                     if (String(option.id) === String(keep)) {
                         $option.prop('selected', true);
                     }
                     $parent.append($option);
                 });
+                // если подходит ровно один родитель и ничего не выбрано —
+                // подставляем его; пользователь может вернуть «нет, самостоятельное»
+                if ($parent.val() === '' && options.length === 1) {
+                    $parent.val(String(options[0].id));
+                }
             });
         }
 
