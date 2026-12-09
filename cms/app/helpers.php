@@ -329,6 +329,30 @@ function sort_by_name(array $rows, string $key = 'name'): array
     return $rows;
 }
 
+/**
+ * Уникальные подписи без учёта регистра и лишних пробелов (для списков
+ * «Название события» и «Метка»): «Встреча группы» и «Встреча Группы» — одно.
+ */
+function unique_labels(array $values): array
+{
+    $seen = [];
+    $out = [];
+    foreach ($values as $value) {
+        $value = trim((string)$value);
+        if ($value === '') {
+            continue;
+        }
+        $key = mb_strtolower($value);
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $out[] = $value;
+    }
+    sort($out, SORT_NATURAL | SORT_FLAG_CASE);
+    return $out;
+}
+
 function user_font_size(?array $user = null): int
 {
     $user ??= Auth::user();

@@ -60,7 +60,7 @@ function stripDays(string $month): array
 
 echo "Установка\n";
 install_schema();
-eq('версия схемы', '38', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('версия схемы', '39', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 $cols = array_column(Db::fetchAll('PRAGMA table_info(meetings)'), 'name');
 check('колонка date_end есть', in_array('date_end', $cols, true), implode(',', $cols));
 

@@ -86,14 +86,16 @@ $isEdit = (bool)$meeting;
     </div>
 
     <div class="col-md-6">
-        <label class="form-label" for="meeting_type">Тип встречи</label>
+        <label class="form-label" for="meeting_type">Название события</label>
         <input class="form-control" type="text" id="meeting_type" name="meeting_type" list="meetingTypeList"
-               value="<?= e($data['meeting_type'] ?? '') ?>" placeholder="Выберите или введите значение">
+               maxlength="60"
+               value="<?= e($data['meeting_type'] ?? '') ?>" placeholder="Например: Встреча группы, Агапа">
         <datalist id="meetingTypeList">
             <?php foreach ($meetingTypes as $mt): ?>
                 <option value="<?= e($mt) ?>"></option>
             <?php endforeach; ?>
         </datalist>
+        <div class="form-text">Заголовок карточки на главной, страницы события и календаря. Если пусто — берётся тема.</div>
     </div>
 
     <div class="col-md-6">
@@ -116,15 +118,15 @@ $isEdit = (bool)$meeting;
     </div>
 
     <div class="col-md-6">
-        <label class="form-label" for="tag">Метка встречи</label>
+        <label class="form-label" for="tag">Метка (для отбора)</label>
         <input class="form-control" type="text" id="tag" name="tag" maxlength="50" list="tagList"
-               value="<?= e($data['tag'] ?? '') ?>" placeholder="Например: катехизация, молитвенное собрание…">
+               value="<?= e($data['tag'] ?? '') ?>" placeholder="Например: Пост, Паломничество, Часы. Литургия">
         <datalist id="tagList">
-            <?php foreach ($tags as $t): ?>
-                <option value="<?= e($t['tag']) ?>"></option>
+            <?php foreach ($tags as $tagOption): ?>
+                <option value="<?= e($tagOption) ?>"></option>
             <?php endforeach; ?>
         </datalist>
-        <div class="form-text">Выберите из ранее использованных меток или введите новое значение</div>
+        <div class="form-text">Короткая пометка-бейдж: по ней работает отбор в «Настройки → Встречи».</div>
     </div>
 
     <div class="col-12">

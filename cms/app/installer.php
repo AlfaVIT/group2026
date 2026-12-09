@@ -264,7 +264,7 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_schedule', '{}')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '38')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '39')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
 
     // ключ шифрования создаётся сразу: без него данные некуда будет перешифровать.
@@ -292,7 +292,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 38) {
+        if ($version >= 39) {
             return;
         }
         if ($version >= 21) {
@@ -313,6 +313,7 @@ function run_migrations(): void
             migrate_v36();
             migrate_v37();
             migrate_v38();
+            migrate_v39();
             return;
         }
 
@@ -475,6 +476,7 @@ function run_migrations(): void
         migrate_v36();
         migrate_v37();
         migrate_v38();
+        migrate_v39();
     } catch (Throwable $e) {
     }
 }
@@ -824,6 +826,24 @@ function migrate_v38(): void
     }
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '38')");
     Db::q("UPDATE settings SET value = '38' WHERE key = 'schema_version'");
+}
+
+/**
+ * v39: чистка «Названия события» и «Метки».
+ *
+ * Поля не объединяем (название = заголовок, метка = бейдж-отбор), но убираем
+ * типовые расхождения: пробелы по краям, разный регистр, опечатки и старый
+ * тип «Выезд», который теперь означает вид события.
+ */
+function migrate_v39(): void
+{
+    Db::q('UPDATE meetings SET meeting_type = TRIM(meeting_type), tag = TRIM(tag)');
+    Db::q("UPDATE meetings SET meeting_type = 'Встреча группы' WHERE meeting_type = 'Встреча Группы'");
+    Db::q("UPDATE meetings SET tag = 'Вечерня' WHERE tag = 'Веченря'");
+    Db::q("UPDATE meetings SET tag = 'Утреня + ИЗО' WHERE tag = 'Утрення + ИЗО'");
+    Db::q("UPDATE meetings SET kind = 'trip' WHERE meeting_type = 'Выезд' AND kind = 'meeting'");
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '39')");
+    Db::q("UPDATE settings SET value = '39' WHERE key = 'schema_version'");
 }
 
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */

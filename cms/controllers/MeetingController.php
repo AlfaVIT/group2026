@@ -189,9 +189,12 @@ class MeetingController
             return;
         }
 
-        $tags = Db::fetchAll("SELECT DISTINCT tag FROM meetings WHERE tag != '' ORDER BY tag");
-        $usedTypes = array_column(Db::fetchAll("SELECT DISTINCT meeting_type FROM meetings WHERE meeting_type != '' ORDER BY meeting_type"), 'meeting_type');
-        $meetingTypes = array_values(array_unique(array_merge(MEETING_TYPE_PRESETS, $usedTypes)));
+        $tags = unique_labels(array_column(
+            Db::fetchAll("SELECT tag FROM meetings WHERE tag != ''"),
+            'tag'
+        ));
+        $usedTypes = array_column(Db::fetchAll("SELECT meeting_type FROM meetings WHERE meeting_type != ''"), 'meeting_type');
+        $meetingTypes = unique_labels(array_merge(MEETING_TYPE_PRESETS, $usedTypes));
         $guestUsers = sort_by_name(Db::fetchAll("SELECT id, address_term, name FROM users WHERE role = 'Гость' AND is_active = 1"));
         $prev = $_SESSION['meeting_form'] ?? null;
         unset($_SESSION['meeting_form']);
@@ -396,6 +399,9 @@ class MeetingController
         }
         if (mb_strlen($tag) > 50) {
             $errors[] = 'Метка встречи не длиннее 50 символов';
+        }
+        if (mb_strlen($meetingType) > 60) {
+            $errors[] = 'Название события — не длиннее 60 символов';
         }
         if ($streamUrl !== '' && (!filter_var($streamUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $streamUrl))) {
             $errors[] = 'Ссылка на трансляцию должна начинаться с http:// или https://';
