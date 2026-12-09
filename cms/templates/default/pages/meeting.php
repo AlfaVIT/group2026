@@ -56,6 +56,9 @@ foreach ($attendance as $a) {
                             <div class="fw-semibold">Место проведения</div>
                             <div><?= e(implode(', ', $address)) ?></div>
                         <?php endif; ?>
+                        <?php if (trim((string)($m['place_note'] ?? '')) !== ''): ?>
+                            <div class="small text-body-secondary mt-1 cms-place-note"><?= nl2br(e((string)$m['place_note'])) ?></div>
+                        <?php endif; ?>
                         <?php $widget = yandex_map_widget($m); ?>
                         <?php $hasPhotos = !empty($placePhotos); ?>
                         <?php if ($widget !== '' || $hasPhotos): ?>

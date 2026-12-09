@@ -140,15 +140,19 @@ eq('пустой индекс email', '', $raw2['email_idx']);
 echo "\nАдреса, заметки, касса\n";
 $pid = Db::insert('places', [
     'title' => 'Дом Ивана', 'owner_id' => $id, 'street' => 'ул. Ленина', 'house' => '5', 'apartment' => '12',
+    'note' => 'Позвонить заранее, домофон не работает',
 ]);
 $placeRaw = Db::fetchAllRaw('SELECT * FROM places WHERE id = ?', [$pid])[0];
 if ($on) {
     check('улица зашифрована', Crypto::isEncrypted($placeRaw['street']));
     check('квартира зашифрована', Crypto::isEncrypted($placeRaw['apartment']));
+    check('примечание места зашифровано', Crypto::isEncrypted($placeRaw['note']));
 }
 eq('адрес читается', 'ул. Ленина', Db::value('SELECT street FROM places WHERE id = ?', [$pid]));
 check('название места открыто (по нему сортировка)', $placeRaw['title'] === 'Дом Ивана');
 eq('новое место активно по умолчанию', 1, (int)$placeRaw['is_active']);
+$placeNote = Db::fetch('SELECT note AS place_note FROM places WHERE id = ?', [$pid]);
+eq('примечание места читается через псевдоним', 'Позвонить заранее, домофон не работает', $placeNote['place_note'] ?? '');
 
 $mid = Db::insert('meetings', ['date' => '2026-01-10']);
 $nid = Db::insert('meeting_notes', [
