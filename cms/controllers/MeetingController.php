@@ -220,11 +220,11 @@ class MeetingController
             $data['parent_id'] = $prefillParent;
         }
         $data['parent_id'] = (int)($data['parent_id'] ?? 0);
-        // при редактировании показываем только родителей, покрывающих дату
-        // события; для нового события список полный (дата ещё может измениться)
+        // список родителей сразу ограничен датой события; выбранный родитель
+        // остаётся в списке даже если дата вне его периода (с пометкой)
         $parents = meeting_container_options(
             $id ?: null,
-            $id ? $data : null,
+            $data,
             (int)$data['parent_id']
         );
         if ($data['parent_id'] > 0 && !isset($parents[$data['parent_id']])) {
@@ -297,9 +297,37 @@ class MeetingController
         ]);
     }
 
-    public function save(): void
+    /** Список родителей для выбранной даты (AJAX при смене даты в форме). */
+    public function parents(): void
     {
-        $id = (int)($_POST['id'] ?? 0);
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store');
+
+        $id = (int)get_str('id', '0');
+        $date = get_str('date', '');
+        if ($date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $date)) {
+            $date = '';
+        }
+        $dateEnd = get_str('date_end', '');
+        if ($dateEnd !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $dateEnd)) {
+            $dateEnd = '';
+        }
+        $keep = (int)get_str('keep', '0');
+
+        $options = meeting_container_options(
+            $id > 0 ? $id : null,
+            ['date' => $date, 'date_end' => $dateEnd],
+            $keep > 0 ? $keep : null
+        );
+        $list = [];
+        foreach ($options as $parentId => $label) {
+            $list[] = ['id' => (int)$parentId, 'label' => $label];
+        }
+        echo json_encode(['ok' => true, 'options' => $list], JSON_UNESCAPED_UNICODE);
+    }
+
+    public function save(): void
+    {        $id = (int)($_POST['id'] ?? 0);
         $placeId = (int)input('place_id');
         // дату храним в одном формате (datetime-local): сравнения m.date с today()
         // в остальном коде строковые, поэтому «1.2.2026 18:00» недопустимо

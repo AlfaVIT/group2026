@@ -32,6 +32,7 @@ $routes = [
     'help'            => ['HelpController', 'index', ['any']],
     'stats'           => ['SettingsController', 'stats', ['view_stats']],
     'meeting_edit'    => ['MeetingController', 'edit', ['manage_meetings']],
+    'meeting_parents' => ['MeetingController', 'parents', ['manage_meetings']],
     'meeting_save'    => ['MeetingController', 'save', ['manage_meetings']],
     'follow_sync'     => ['FollowController', 'sync', ['any']],
     'meetings_cron'   => ['AutoMeetingsController', 'cron', ['everyone']],

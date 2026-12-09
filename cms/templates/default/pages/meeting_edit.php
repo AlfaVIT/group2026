@@ -71,7 +71,9 @@ $isEdit = (bool)$meeting;
 
     <div class="col-md-9">
         <label class="form-label" for="parent_id">Родительское событие</label>
-        <select class="form-select" id="parent_id" name="parent_id">
+        <select class="form-select" id="parent_id" name="parent_id"
+                data-parents-url="<?= e(url('meeting_parents')) ?>"
+                data-meeting-id="<?= $isEdit ? (int)$meeting['id'] : 0 ?>">
             <option value="">— нет, самостоятельное —</option>
             <?php foreach (($parents ?? []) as $parentKey => $parentLabel): ?>
                 <option value="<?= (int)$parentKey ?>"

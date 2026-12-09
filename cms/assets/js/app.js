@@ -1127,4 +1127,50 @@
     $(document).on('change', '.auto-meetings-table input[type="checkbox"]', function () {
         $(this).closest('tr').find('.auto-meetings-time').prop('disabled', !this.checked);
     });
+
+    // Встреча: при смене даты пересчитываем список родительских событий
+    // (показываем только те, чей период содержит новую дату), без перезагрузки.
+    $(function () {
+        var $parent = $('#parent_id');
+        var $date = $('#date');
+        if (!$parent.length || !$date.length || typeof $parent.data('parents-url') === 'undefined') {
+            return;
+        }
+        var url = $parent.data('parents-url');
+        var meetingId = $parent.data('meeting-id') || 0;
+        var seq = 0;
+        var timer = null;
+
+        function refreshParents() {
+            var keep = $parent.val() || '';
+            var currentSeq = ++seq;
+            $.getJSON(url, {
+                id: meetingId,
+                date: $date.val() || '',
+                date_end: $('#date_end').val() || '',
+                keep: keep
+            }).done(function (data) {
+                if (currentSeq !== seq || !data || !data.ok) {
+                    return;
+                }
+                $parent.empty();
+                $parent.append($('<option>').val('').text('— нет, самостоятельное —'));
+                $.each(data.options || [], function (i, option) {
+                    var $option = $('<option>').val(option.id).text(option.label);
+                    if (String(option.id) === String(keep)) {
+                        $option.prop('selected', true);
+                    }
+                    $parent.append($option);
+                });
+            });
+        }
+
+        function scheduleRefresh() {
+            clearTimeout(timer);
+            timer = setTimeout(refreshParents, 250);
+        }
+
+        $date.on('change input', scheduleRefresh);
+        $('#date_end').on('change input', scheduleRefresh);
+    });
 })(jQuery);
