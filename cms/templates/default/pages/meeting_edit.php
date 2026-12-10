@@ -54,22 +54,7 @@ $isEdit = (bool)$meeting;
         </select>
     </div>
 
-    <div class="col-md-3">
-        <label class="form-label" for="kind">Вид события</label>
-        <select class="form-select" id="kind" name="kind">
-            <?php foreach (($kinds ?? MEETING_KINDS) as $kindKey => $kindLabel): ?>
-                <option value="<?= e($kindKey) ?>"
-                    <?= ($data['kind'] ?? 'meeting') === $kindKey ? 'selected' : '' ?>>
-                    <?= e($kindLabel) ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
-        <?php if (!empty($hasChildren)): ?>
-            <div class="form-text">Есть вложенные события — вид «Встреча» недоступен, пока они не отсоединены.</div>
-        <?php endif; ?>
-    </div>
-
-    <div class="col-md-9">
+    <div class="col-md-6">
         <label class="form-label" for="parent_id">Родительское событие</label>
         <select class="form-select" id="parent_id" name="parent_id"
                 data-parents-url="<?= e(url('meeting_parents')) ?>"
@@ -85,17 +70,51 @@ $isEdit = (bool)$meeting;
         <div class="form-text">Родителем может быть выезд или событие. Встречу можно вложить в выезд.</div>
     </div>
 
-    <div class="col-md-6">
-        <label class="form-label" for="meeting_type">Название события</label>
-        <input class="form-control" type="text" id="meeting_type" name="meeting_type" list="meetingTypeList"
-               maxlength="60"
-               value="<?= e($data['meeting_type'] ?? '') ?>" placeholder="Например: Встреча группы, Агапа">
-        <datalist id="meetingTypeList">
-            <?php foreach ($meetingTypes as $mt): ?>
-                <option value="<?= e($mt) ?>"></option>
-            <?php endforeach; ?>
-        </datalist>
-        <div class="form-text">Заголовок карточки на главной, страницы события и календаря. Если пусто — берётся тема.</div>
+    <div class="col-12">
+        <div class="border rounded-3 p-3 bg-body-tertiary">
+            <div class="small fw-semibold text-body-secondary text-uppercase mb-3">Событие</div>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label" for="kind">Вид события</label>
+                    <select class="form-select" id="kind" name="kind">
+                        <?php foreach (($kinds ?? MEETING_KINDS) as $kindKey => $kindLabel): ?>
+                            <option value="<?= e($kindKey) ?>"
+                                <?= ($data['kind'] ?? 'meeting') === $kindKey ? 'selected' : '' ?>>
+                                <?= e($kindLabel) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php if (!empty($hasChildren)): ?>
+                        <div class="form-text">Есть вложенные события — вид «Встреча» недоступен, пока они не отсоединены.</div>
+                    <?php endif; ?>
+                </div>
+
+                <div class="col-md-5">
+                    <label class="form-label" for="meeting_type">Название события</label>
+                    <input class="form-control" type="text" id="meeting_type" name="meeting_type" list="meetingTypeList"
+                           maxlength="60"
+                           value="<?= e($data['meeting_type'] ?? '') ?>" placeholder="Например: Встреча группы, Агапа">
+                    <datalist id="meetingTypeList">
+                        <?php foreach ($meetingTypes as $mt): ?>
+                            <option value="<?= e($mt) ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                    <div class="form-text">Заголовок карточки на главной, страницы события и календаря. Если пусто — берётся тема.</div>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label" for="tag">Метка (для отбора)</label>
+                    <input class="form-control" type="text" id="tag" name="tag" maxlength="50" list="tagList"
+                           value="<?= e($data['tag'] ?? '') ?>" placeholder="Например: Пост, Паломничество, Часы. Литургия">
+                    <datalist id="tagList">
+                        <?php foreach ($tags as $tagOption): ?>
+                            <option value="<?= e($tagOption) ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                    <div class="form-text">Короткая пометка-бейдж: по ней работает отбор в «Настройки → Встречи».</div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="col-md-6">
@@ -115,18 +134,6 @@ $isEdit = (bool)$meeting;
             <?php endforeach; ?>
         </select>
         <div class="form-text">Выбирается из очных участников встречи (включая гостей); можно не указывать.</div>
-    </div>
-
-    <div class="col-md-6">
-        <label class="form-label" for="tag">Метка (для отбора)</label>
-        <input class="form-control" type="text" id="tag" name="tag" maxlength="50" list="tagList"
-               value="<?= e($data['tag'] ?? '') ?>" placeholder="Например: Пост, Паломничество, Часы. Литургия">
-        <datalist id="tagList">
-            <?php foreach ($tags as $tagOption): ?>
-                <option value="<?= e($tagOption) ?>"></option>
-            <?php endforeach; ?>
-        </datalist>
-        <div class="form-text">Короткая пометка-бейдж: по ней работает отбор в «Настройки → Встречи».</div>
     </div>
 
     <div class="col-12">

@@ -90,6 +90,19 @@ check('подсказка про отбор по метке', strpos($form, 'п�
 check('старые подписи убраны',
     strpos($form, 'Тип встречи') === false && strpos($form, 'Метка встречи') === false);
 
+echo "\nГруппа «Событие»\n";
+$groupPos = strpos($form, 'Событие</div>');
+$kindPos = strpos($form, 'id="kind"');
+$typePos = strpos($form, 'id="meeting_type"');
+$tagPos = strpos($form, 'id="tag"');
+$seniorPos = strpos($form, 'id="senior_user_id"');
+check('группа полей есть', $groupPos !== false);
+check('вид, название и метка идут подряд',
+    $groupPos !== false && $kindPos !== false && $typePos !== false && $tagPos !== false
+    && $groupPos < $kindPos && $kindPos < $typePos && $typePos < $tagPos
+    && $tagPos - $kindPos < 2500);
+check('метка не отделена от названия', $seniorPos === false || $tagPos < $seniorPos);
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }
