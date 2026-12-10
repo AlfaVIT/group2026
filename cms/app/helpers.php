@@ -1088,6 +1088,28 @@ function collect_articles(string $table, string $column): array
     return $best;
 }
 
+/**
+ * Хозяева места для формы: все активные учётные записи, включая гостей —
+ * место встречи бывает и у приглашённых. Сортировка по имени в PHP, потому
+ * что имена зашифрованы.
+ */
+function place_owner_options(): array
+{
+    return sort_by_name(Db::fetchAll(
+        'SELECT id, address_term, name, role FROM users WHERE is_active = 1'
+    ));
+}
+
+/** Хозяин места из значения формы: id существующего пользователя (гость тоже) или null. */
+function place_owner_id($value): ?int
+{
+    $id = (int)$value;
+    if ($id <= 0 || !Db::value('SELECT id FROM users WHERE id = ?', [$id])) {
+        return null;
+    }
+    return $id;
+}
+
 function address_parts(array $place, bool $withExtras = false): array
 {
     $parts = [];

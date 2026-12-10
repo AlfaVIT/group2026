@@ -32,7 +32,7 @@ $mapsPreview = safe_url($data['geo_link'] ?? '');
             <?php foreach ($owners as $o): ?>
                 <option value="<?= (int)$o['id'] ?>"
                     <?= (int)($data['owner_id'] ?? 0) === (int)$o['id'] ? 'selected' : '' ?>>
-                    <?= e(full_name($o)) ?>
+                    <?= e(full_name($o)) ?><?= ($o['role'] ?? '') === 'Гость' ? ' (гость)' : '' ?>
                 </option>
             <?php endforeach; ?>
         </select>

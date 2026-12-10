@@ -20,7 +20,9 @@ class PlaceController
             'apartment' => '', 'intercom' => '', 'geo_link' => '', 'note' => '', 'is_active' => 1,
         ];
 
-        $owners = sort_by_name(Db::fetchAll("SELECT id, address_term, name FROM users WHERE is_active = 1 AND role != 'Гость'"));
+        // хозяином места может быть любой активный участник, включая гостя:
+        // место встречи часто бывает у приглашённых, а не у членов группы
+        $owners = place_owner_options();
         $photos = $place ? Db::fetchAll('SELECT * FROM place_photos WHERE place_id = ? ORDER BY sort, id', [$id]) : [];
 
         view('place_edit', [
@@ -36,10 +38,7 @@ class PlaceController
     public function save(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        $ownerId = (int)input('owner_id') ?: null;
-        if ($ownerId && !Db::fetch('SELECT id FROM users WHERE id = ?', [$ownerId])) {
-            $ownerId = null;
-        }
+        $ownerId = place_owner_id(input('owner_id'));
 
         $data = [
             'title' => input('title'),
