@@ -177,6 +177,8 @@ echo "\nФорма настроек\n";
 $form = renderForm('SettingsController', 'index', ['tab' => 'general']);
 check('выбор алгоритма есть в форме', has($form, 'name="participants_count_mode"'));
 check('по умолчанию выбран вариант 1', (bool)preg_match('~value="present"\s+selected~u', $form));
+check('в вариантах нет нумерации',
+    !has($form, '1 —') && !has($form, '2 —'));
 
 Setting::set('participants_count_mode', 'all');
 $form = renderForm('SettingsController', 'index', ['tab' => 'general']);

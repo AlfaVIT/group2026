@@ -81,10 +81,10 @@ if ($canViewStats ?? false) {
             <?php $countMode = Setting::participantsCountMode(); ?>
             <select class="form-select" id="participants_count_mode" name="participants_count_mode">
                 <option value="present" <?= $countMode === 'present' ? 'selected' : '' ?>>
-                    1 — все отсутствуют: очно отметившиеся + гости
+                    Все отсутствуют: очно отметившиеся + гости
                 </option>
                 <option value="all" <?= $countMode === 'all' ? 'selected' : '' ?>>
-                    2 — все присутствуют: все участники + гости − отсутствующие и онлайн
+                    Все присутствуют: все участники + гости − отсутствующие и онлайн
                 </option>
             </select>
             <div class="form-text">
