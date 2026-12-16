@@ -642,9 +642,15 @@ function visitor_device(string $ua): string
     return $browser . ' · ' . $os;
 }
 
+/** Начало периода хранения статистики входов: 6 календарных месяцев, включая текущий. */
+function visits_cutoff(): string
+{
+    return date('Y-m-01', strtotime('-5 months'));
+}
+
 /**
- * Записывает вход пользователя. Хранит последние 50 записей КАЖДОГО участника,
- * иначе при 20 участниках история вытесняется за пару дней.
+ * Записывает вход пользователя. Статистика входов хранится только за последние
+ * 6 месяцев (включая текущий): более старые записи удаляются.
  */
 function log_visit(int $userId): void
 {
@@ -659,12 +665,7 @@ function log_visit(int $userId): void
         // «последний вход» в статистике должен показывать местное время
         'created_at' => date('Y-m-d H:i:s'),
     ]);
-    Db::q(
-        'DELETE FROM visits
-         WHERE user_id = ?
-           AND id NOT IN (SELECT id FROM visits WHERE user_id = ? ORDER BY id DESC LIMIT 50)',
-        [$userId, $userId]
-    );
+    Db::q('DELETE FROM visits WHERE created_at < ?', [visits_cutoff()]);
 }
 
 function rdate(string $date): string

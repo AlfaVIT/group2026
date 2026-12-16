@@ -224,11 +224,15 @@ class SettingsController
     }
 
     /**
-     * Данные вкладки «Статистика»: входы по месяцам и последний вход каждого участника
-     * (участники без входов не показываются) + журнал последних записей.
+     * Данные вкладки «Статистика»: входы по месяцам за последние 6 месяцев
+     * и последний вход каждого участника (участники без входов не показываются)
+     * + журнал последних записей. Более старые входы удаляются.
      */
     private function statsData(): array
     {
+        // статистику входов храним только за последние 6 календарных месяцев
+        Db::q('DELETE FROM visits WHERE created_at < ?', [visits_cutoff()]);
+
         $sort = get_str('sort', 'name');
         if (!in_array($sort, ['name', 'last'], true)) {
             $sort = 'name';
@@ -244,7 +248,6 @@ class SettingsController
         );
 
         $byUser = [];
-        $monthKeys = [];
         foreach (Db::fetchAll(
             "SELECT user_id, substr(created_at, 1, 7) AS ym, COUNT(*) AS cnt, MAX(created_at) AS last_at
              FROM visits GROUP BY user_id, substr(created_at, 1, 7)"
@@ -257,10 +260,22 @@ class SettingsController
             if (!isset($byUser[$uid]['last']) || $last > $byUser[$uid]['last']) {
                 $byUser[$uid]['last'] = $last;
             }
-            $monthKeys[$ym] = true;
         }
 
-        $months = $this->monthsList(array_keys($monthKeys));
+        $months = $this->recentMonths();
+        $monthLabels = $this->monthLabels($months);
+
+        // итоги по месяцам для графика: всего входов и сколько участников заходило
+        $monthTotals = array_fill_keys($months, 0);
+        $monthUsers = array_fill_keys($months, 0);
+        foreach ($byUser as $data) {
+            foreach ($data['months'] as $ym => $cnt) {
+                if (isset($monthTotals[$ym])) {
+                    $monthTotals[$ym] += (int)$cnt;
+                    $monthUsers[$ym]++;
+                }
+            }
+        }
 
         // только те, у кого есть входы
         $users = array_values(array_filter(
@@ -287,29 +302,28 @@ class SettingsController
             'statsUsers' => $users,
             'statsByUser' => $byUser,
             'months' => $months,
-            'monthLabels' => $this->monthLabels($months),
+            'monthLabels' => $monthLabels,
+            'statsChart' => [
+                'months' => $months,
+                'labels' => $monthLabels,
+                'totals' => $monthTotals,
+                'users' => $monthUsers,
+            ],
             'sort' => $sort,
             'dir' => $dir,
         ];
     }
 
-    /** Непрерывный список месяцев (не больше 12) от первого входа до текущего. */
-    private function monthsList(array $keys): array
+    /** Последние 6 календарных месяцев, включая текущий: старые → новые. */
+    private function recentMonths(): array
     {
-        $current = date('Y-m');
-        if (!$keys) {
-            return [$current];
-        }
-        sort($keys, SORT_STRING);
-        $from = $keys[0] < $current ? $keys[0] : $current;
         $list = [];
-        $ts = strtotime($from . '-01');
-        $end = strtotime($current . '-01');
-        while ($ts !== false && $ts <= $end) {
+        $ts = strtotime(visits_cutoff());
+        for ($i = 0; $i < 6; $i++) {
             $list[] = date('Y-m', $ts);
             $ts = strtotime('+1 month', $ts);
         }
-        return count($list) > 12 ? array_slice($list, -12) : $list;
+        return $list;
     }
 
     /** Подписи месяцев вида «ноя 26». */
