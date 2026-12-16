@@ -78,10 +78,58 @@ foreach ($chartUsers as $i => $cu) {
                     $v = (int)($cu['values'][$m] ?? 0);
                     $pts[] = [$px($i), $py($v), $v, $i];
                 }
-                $line = implode(' ', array_map(static fn(array $p): string => sprintf('%.1f,%.1f', $p[0], $p[1]), $pts));
+                // сглаженная кривая (монотонный кубический Эрмит): проходит через все точки
+                // и не перехлёстывает соседние значения, оставаясь в пределах 0…max
+                $n = count($pts);
+                $deltas = [];
+                for ($j = 0; $j < $n - 1; $j++) {
+                    $dx = $pts[$j + 1][0] - $pts[$j][0];
+                    $deltas[$j] = $dx != 0.0 ? ($pts[$j + 1][1] - $pts[$j][1]) / $dx : 0.0;
+                }
+                $slopes = [];
+                for ($j = 0; $j < $n; $j++) {
+                    if ($j === 0) {
+                        $slopes[$j] = $deltas[0] ?? 0.0;
+                    } elseif ($j === $n - 1) {
+                        $slopes[$j] = $deltas[$n - 2] ?? 0.0;
+                    } elseif ($deltas[$j - 1] * $deltas[$j] <= 0) {
+                        $slopes[$j] = 0.0;
+                    } else {
+                        $slopes[$j] = ($deltas[$j - 1] + $deltas[$j]) / 2;
+                    }
+                }
+                for ($j = 0; $j < $n - 1; $j++) {
+                    $delta = $deltas[$j];
+                    if ($delta == 0.0) {
+                        $slopes[$j] = 0.0;
+                        $slopes[$j + 1] = 0.0;
+                        continue;
+                    }
+                    $a = $slopes[$j] / $delta;
+                    $b = $slopes[$j + 1] / $delta;
+                    $sq = $a * $a + $b * $b;
+                    if ($sq > 9) {
+                        $t = 3 / sqrt($sq);
+                        $slopes[$j] = $t * $a * $delta;
+                        $slopes[$j + 1] = $t * $b * $delta;
+                    }
+                }
+                $d = $n > 0 ? sprintf('M %.1f %.1f', $pts[0][0], $pts[0][1]) : '';
+                for ($j = 0; $j < $n - 1; $j++) {
+                    $dx = ($pts[$j + 1][0] - $pts[$j][0]) / 3;
+                    $d .= sprintf(
+                        ' C %.1f %.1f, %.1f %.1f, %.1f %.1f',
+                        $pts[$j][0] + $dx,
+                        $pts[$j][1] + $slopes[$j] * $dx,
+                        $pts[$j + 1][0] - $dx,
+                        $pts[$j + 1][1] - $slopes[$j + 1] * $dx,
+                        $pts[$j + 1][0],
+                        $pts[$j + 1][1]
+                    );
+                }
                 ?>
-                <polyline points="<?= $line ?>" fill="none" stroke="<?= $color ?>"
-                          stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+                <path d="<?= $d ?>" fill="none" stroke="<?= $color ?>"
+                      stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
                 <?php foreach ($pts as [$x, $y, $v, $i]): ?>
                     <?php $label = $labels[$months[$i]] ?? $months[$i]; ?>
                     <circle cx="<?= sprintf('%.1f', $x) ?>" cy="<?= sprintf('%.1f', $y) ?>" r="3"
