@@ -995,6 +995,89 @@ function present_count(int $meetingId): int
     ) ?? 0);
 }
 
+/** Всего активных участников, которые могут отмечаться на встречах (без гостей). */
+function attendance_total(): int
+{
+    $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+    return (int)(Db::value(
+        "SELECT COUNT(*) FROM users WHERE is_active = 1 AND role IN ($ph)",
+        ATTENDANCE_ROLES
+    ) ?? 0);
+}
+
+/**
+ * Число участников встречи по алгоритму из настроек (Setting::participantsCountMode):
+ *  - 'present' (по умолчанию) — все отсутствуют: очно отметившиеся + гости;
+ *  - 'all' — все присутствуют: все активные участники + гости − отметившиеся
+ *    отсутствующими и онлайн.
+ *
+ * @param array<int, array{id: int|string, guests?: string}> $meetings
+ * @return array<int, int> id встречи => число участников
+ */
+function meeting_participants_counts(array $meetings): array
+{
+    if (!$meetings) {
+        return [];
+    }
+    $ids = [];
+    $guests = [];
+    foreach ($meetings as $m) {
+        $id = (int)$m['id'];
+        $ids[$id] = $id;
+        $guests[$id] = count_meeting_guests((string)($m['guests'] ?? ''));
+    }
+    $idsSql = implode(',', $ids);
+    $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+    $out = [];
+
+    if (Setting::participantsCountMode() === 'all') {
+        $total = attendance_total();
+        $excluded = [];
+        foreach (Db::fetchAll(
+            "SELECT a.meeting_id, COUNT(*) AS cnt
+             FROM attendance a JOIN users u ON u.id = a.user_id
+             WHERE a.meeting_id IN ($idsSql) AND a.status IN ('absent', 'online')
+               AND u.is_active = 1 AND u.role IN ($ph)
+             GROUP BY a.meeting_id",
+            ATTENDANCE_ROLES
+        ) as $row) {
+            $excluded[(int)$row['meeting_id']] = (int)$row['cnt'];
+        }
+        foreach ($guests as $id => $g) {
+            $out[$id] = max(0, $total - ($excluded[$id] ?? 0)) + $g;
+        }
+        return $out;
+    }
+
+    $present = [];
+    foreach (Db::fetchAll(
+        "SELECT a.meeting_id, COUNT(*) AS cnt
+         FROM attendance a JOIN users u ON u.id = a.user_id
+         WHERE a.meeting_id IN ($idsSql) AND a.status = 'present' AND u.role IN ($ph)
+         GROUP BY a.meeting_id",
+        ATTENDANCE_ROLES
+    ) as $row) {
+        $present[(int)$row['meeting_id']] = (int)$row['cnt'];
+    }
+    foreach ($guests as $id => $g) {
+        $out[$id] = ($present[$id] ?? 0) + $g;
+    }
+    return $out;
+}
+
+/** Число участников одной встречи по алгоритму из настроек. */
+function meeting_participants_count(int $meetingId, ?array $meeting = null): int
+{
+    if ($meeting === null) {
+        $meeting = Db::fetch('SELECT id, guests FROM meetings WHERE id = ?', [$meetingId]);
+    }
+    $counts = meeting_participants_counts([[
+        'id' => $meetingId,
+        'guests' => (string)($meeting['guests'] ?? ''),
+    ]]);
+    return (int)($counts[$meetingId] ?? 0);
+}
+
 function short_role(string $role): string
 {
     return role_label($role);

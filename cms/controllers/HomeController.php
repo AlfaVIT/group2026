@@ -255,12 +255,14 @@ class HomeController
             foreach (Db::fetchAll("SELECT mr.meeting_id, mr.role, u.id AS user_id, u.name, u.address_term FROM meeting_roles mr JOIN users u ON u.id = mr.user_id WHERE mr.meeting_id IN ($ids)") as $r) {
                 $roleAssignment[$r['meeting_id']][] = $r;
             }
+            $participantCounts = meeting_participants_counts($allMeetings);
             foreach ($allMeetings as $m) {
                 $attendanceSummary[$m['id']] = [
                     'present' => (int)($marked[$m['id']]['present'] ?? 0),
                     'online'  => (int)($marked[$m['id']]['online'] ?? 0),
                     'absent'  => (int)($marked[$m['id']]['absent'] ?? 0),
                     'guests'  => count_meeting_guests((string)$m['guests']),
+                    'participants' => (int)($participantCounts[(int)$m['id']] ?? 0),
                 ];
             }
         }

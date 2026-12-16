@@ -77,7 +77,7 @@ $maps = safe_url($meeting['geo_link'] ?? '') ?: yandex_maps_link($meeting);
             </div>
         <?php endif; ?>
 
-        <?php $pc = (int)($attendanceSummary[$meeting['id']]['present'] ?? 0) + (int)($attendanceSummary[$meeting['id']]['guests'] ?? 0); ?>
+        <?php $pc = (int)($attendanceSummary[$meeting['id']]['participants'] ?? 0); ?>
         <?php if ($pc > 0): ?>
             <div class="mt-1 small">
                 <span class="text-body-secondary">Участников:</span> <?= $pc ?>

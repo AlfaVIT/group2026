@@ -76,7 +76,25 @@ if ($canViewStats ?? false) {
             </div>
         </div>
 
-        <div class="col-12">
+        <div class="col-md-6">
+            <label class="form-label" for="participants_count_mode">Подсчёт участников встреч</label>
+            <?php $countMode = Setting::participantsCountMode(); ?>
+            <select class="form-select" id="participants_count_mode" name="participants_count_mode">
+                <option value="present" <?= $countMode === 'present' ? 'selected' : '' ?>>
+                    1 — все отсутствуют: очно отметившиеся + гости
+                </option>
+                <option value="all" <?= $countMode === 'all' ? 'selected' : '' ?>>
+                    2 — все присутствуют: все участники + гости − отсутствующие и онлайн
+                </option>
+            </select>
+            <div class="form-text">
+                Вариант 1 (по умолчанию): считаются отметившиеся очно и гости. Вариант 2: все
+                активные участники и гости минус отметившиеся отсутствующими и онлайн.
+                Влияет на число участников в карточке встречи, на странице встречи и в списке встреч.
+            </div>
+        </div>
+
+        <div class="col-md-6">
             <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" role="switch" id="finance_enabled"
                        name="finance_enabled" value="1"

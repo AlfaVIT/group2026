@@ -144,25 +144,7 @@ class SettingsController
             )
             : [];
 
-        $meetingParticipants = [];
-        if ($meetings) {
-            $ids = implode(',', array_map('intval', array_column($meetings, 'id')));
-            $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
-            $marked = [];
-            foreach (Db::fetchAll(
-                "SELECT a.meeting_id, COUNT(*) AS cnt
-                 FROM attendance a JOIN users u ON u.id = a.user_id
-                 WHERE a.meeting_id IN ($ids) AND a.status = 'present' AND u.role IN ($ph)
-                 GROUP BY a.meeting_id",
-                ATTENDANCE_ROLES
-            ) as $row) {
-                $marked[(int)$row['meeting_id']] = (int)$row['cnt'];
-            }
-            foreach ($meetings as $m) {
-                $meetingParticipants[$m['id']] = ($marked[$m['id']] ?? 0)
-                    + count_meeting_guests((string)$m['guests']);
-            }
-        }
+        $meetingParticipants = $meetings ? meeting_participants_counts($meetings) : [];
 
         $stats = $tab === 'stats' ? $this->statsData() : [];
 
@@ -384,6 +366,11 @@ class SettingsController
             $mailFrom = mb_strtolower(trim(input('mail_from')));
             $adminEmail = mb_strtolower(trim(input('admin_email')));
             $streamUrl = trim(input('stream_url'));
+            // алгоритм подсчёта участников: 1 — все отсутствуют (по умолчанию), 2 — все присутствуют
+            $countMode = input('participants_count_mode', 'present');
+            if (!in_array($countMode, ['present', 'all'], true)) {
+                $countMode = 'present';
+            }
             // невыбранный чекбокс браузер не отправляет — это и есть «выключено»
             $financeEnabled = input('finance_enabled') === '1';
             if (mb_strlen($siteName) < 2) {
@@ -412,6 +399,7 @@ class SettingsController
             Setting::set('mail_from', $mailFrom);
             Setting::set('admin_email', $adminEmail);
             Setting::set('stream_url', $streamUrl);
+            Setting::set('participants_count_mode', $countMode);
             Setting::set('finance_enabled', $financeEnabled ? '1' : '0');
             set_flash('Настройки сохранены');
         }

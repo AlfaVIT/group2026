@@ -101,4 +101,16 @@ class Setting
     {
         return (string)self::get('finance_enabled', '1') !== '0';
     }
+
+    /**
+     * Алгоритм подсчёта участников встреч:
+     *  - 'present' (по умолчанию) — все отсутствуют: очно отметившиеся + гости;
+     *  - 'all' — все присутствуют: все участники + гости − отметившиеся
+     *    отсутствующими и онлайн.
+     */
+    public static function participantsCountMode(): string
+    {
+        $mode = (string)self::get('participants_count_mode', 'present');
+        return in_array($mode, ['present', 'all'], true) ? $mode : 'present';
+    }
 }

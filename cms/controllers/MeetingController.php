@@ -147,8 +147,7 @@ class MeetingController
 
         $presentCount = present_count($id);
         $guestNames = meeting_guest_names((string)$meeting['guests']);
-        $guestCount = count_meeting_guests((string)$meeting['guests']);
-        $participantsCount = $presentCount + $guestCount;
+        $participantsCount = meeting_participants_count($id, $meeting);
         $ancestors = meeting_ancestors($id);
         $children = meeting_children($id);
 
