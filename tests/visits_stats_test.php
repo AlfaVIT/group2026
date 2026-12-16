@@ -129,10 +129,14 @@ echo "\nГрафик\n";
 check('график входов выведен', has($html, 'class="visits-chart"'));
 check('это SVG с подписью', has($html, 'График входов на сайт по месяцам') && has($html, '<svg'));
 check('итог за 6 месяцев', has($html, 'Всего за 6 месяцев: 6 входов'));
-check('подсказка текущего месяца: 3 входа, 2 участника',
-    (bool)preg_match('~<title>[^<]*: 3 входа, участников: 2</title>~u', $html));
-check('подсказка месяца −4: 2 входа, 1 участник',
-    (bool)preg_match('~<title>[^<]*: 2 входа, участников: 1</title>~u', $html));
+eq('на графике 6 подписей месяцев', 6, preg_match_all('~text-anchor="middle"~u', $html));
+check('линия для каждого участника', 2 === preg_match_all('~<polyline~', $html));
+preg_match_all('~<polyline[^>]*stroke="([^"]+)"~u', $html, $lineColors);
+eq('у участников разные цвета линий', 2, count(array_unique($lineColors[1] ?? [])));
+check('подсказка: Иван — 1 вход', (bool)preg_match('~<title>брат Иван — [^<]+: 1 вход</title>~u', $html));
+check('подсказка: Анна — 2 входа', (bool)preg_match('~<title>сестра Анна — [^<]+: 2 входа</title>~u', $html));
+check('нулевой месяц тоже на линии', (bool)preg_match('~<title>брат Иван — [^<]+: 0 входов</title>~u', $html));
+check('легенда с итогами', has($html, 'Иван — 2') && has($html, 'Анна — 4'));
 check('график выше таблицы',
     strpos($html, 'class="visits-chart"') < strpos($html, 'data-bs-target="#statsTable"'));
 

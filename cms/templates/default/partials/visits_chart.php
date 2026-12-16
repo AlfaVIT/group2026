@@ -1,40 +1,50 @@
 <?php
 /**
- * График входов на сайт по месяцам (последние 6 месяцев):
- * столбцы — число входов за месяц, подсказка при наведении — входы и участники.
+ * Линейный график входов на сайт по месяцам (последние 6 месяцев):
+ * одна линия на участника, у каждого — свой цвет; подсказка при наведении
+ * на точку — имя, месяц и число входов.
  */
 $months = $chart['months'] ?? [];
 $labels = $chart['labels'] ?? [];
-$totals = $chart['totals'] ?? [];
-$users = $chart['users'] ?? [];
+$chartUsers = $chart['users'] ?? [];
 
 $max = 0;
 $grandTotal = 0;
-foreach ($months as $m) {
-    $v = (int)($totals[$m] ?? 0);
-    $max = max($max, $v);
-    $grandTotal += $v;
+foreach ($chartUsers as $cu) {
+    foreach ($months as $m) {
+        $v = (int)($cu['values'][$m] ?? 0);
+        $max = max($max, $v);
+        $grandTotal += $v;
+    }
+}
+
+// цвет линии: стабильный «случайный» оттенок по участнику; шаг 137.5° гарантирует,
+// что линии разных участников не сольются
+$colors = [];
+foreach ($chartUsers as $i => $cu) {
+    $base = crc32((string)($cu['id'] ?? $i)) % 360;
+    $hue = (int)round(fmod($base + $i * 137.508, 360));
+    $colors[$i] = 'hsl(' . $hue . ', 62%, 42%)';
 }
 ?>
-<?php if ($max <= 0): ?>
+<?php if (!$chartUsers || $max <= 0): ?>
     <div class="text-center text-body-secondary small py-4">
         Входов пока не было — график появится после первых входов
     </div>
 <?php else: ?>
     <?php
     $W = 820;
-    $H = 240;
-    $pl = 34;
-    $pr = 14;
-    $pt = 24;
+    $H = 270;
+    $pl = 36;
+    $pr = 26;
+    $pt = 22;
     $pb = 30;
     $innerW = $W - $pl - $pr;
     $innerH = $H - $pt - $pb;
     $count = max(1, count($months));
-    $slot = $innerW / $count;
-    $barW = min(70, $slot * 0.55);
+    $px = static fn(int $i): float => $pl + ($count > 1 ? $innerW * $i / ($count - 1) : $innerW / 2);
+    $py = static fn(int $v): float => $pt + $innerH * (1 - $v / $max);
     $baseY = $pt + $innerH;
-    $barH = static fn(int $v): float => $innerH * $v / $max;
     ?>
     <div class="visits-chart">
         <svg viewBox="0 0 <?= $W ?> <?= $H ?>" role="img"
@@ -46,39 +56,58 @@ foreach ($months as $m) {
                           x2="<?= $W - $pr ?>" y2="<?= sprintf('%.1f', $pt + $innerH / 2) ?>"/>
                 <?php endif; ?>
             </g>
-            <text x="<?= $pl - 6 ?>" y="<?= $pt - 8 ?>" text-anchor="end" fill="#8a7d4d" font-size="11"><?= $max ?></text>
+            <text x="<?= $pl - 6 ?>" y="<?= $pt + 4 ?>" text-anchor="end" fill="#8a7d4d" font-size="11"><?= $max ?></text>
             <?php if ($max > 1): ?>
                 <text x="<?= $pl - 6 ?>" y="<?= sprintf('%.1f', $pt + $innerH / 2 + 4) ?>" text-anchor="end"
                       fill="#8a7d4d" font-size="11"><?= (int)round($max / 2) ?></text>
             <?php endif; ?>
+            <text x="<?= $pl - 6 ?>" y="<?= $baseY + 4 ?>" text-anchor="end" fill="#8a7d4d" font-size="11">0</text>
             <line x1="<?= $pl ?>" y1="<?= $baseY ?>" x2="<?= $W - $pr ?>" y2="<?= $baseY ?>"
                   stroke="#b08a2e" stroke-width="1" opacity="0.6"/>
 
             <?php foreach ($months as $i => $m): ?>
+                <text x="<?= sprintf('%.1f', $px($i)) ?>" y="<?= $H - 8 ?>" text-anchor="middle"
+                      fill="#8a7d4d" font-size="11"><?= e($labels[$m] ?? $m) ?></text>
+            <?php endforeach; ?>
+
+            <?php foreach ($chartUsers as $ui => $cu): ?>
                 <?php
-                $total = (int)($totals[$m] ?? 0);
-                $uniq = (int)($users[$m] ?? 0);
-                $cx = $pl + $slot * ($i + 0.5);
-                $h = $barH($total);
-                $y = $baseY - $h;
-                $label = $labels[$m] ?? $m;
+                $color = $colors[$ui];
+                $pts = [];
+                foreach ($months as $i => $m) {
+                    $v = (int)($cu['values'][$m] ?? 0);
+                    $pts[] = [$px($i), $py($v), $v, $i];
+                }
+                $line = implode(' ', array_map(static fn(array $p): string => sprintf('%.1f,%.1f', $p[0], $p[1]), $pts));
                 ?>
-                <?php if ($total > 0): ?>
-                    <rect x="<?= sprintf('%.1f', $cx - $barW / 2) ?>" y="<?= sprintf('%.1f', $y) ?>"
-                          width="<?= sprintf('%.1f', $barW) ?>" height="<?= sprintf('%.1f', $h) ?>"
-                          rx="4" fill="#b08a2e" opacity="0.8">
-                        <title><?= e($label) ?>: <?= $total ?> <?= plural_ru($total, 'вход', 'входа', 'входов') ?>, участников: <?= $uniq ?></title>
-                    </rect>
-                <?php endif; ?>
-                <text x="<?= sprintf('%.1f', $cx) ?>" y="<?= sprintf('%.1f', $y - 6) ?>" text-anchor="middle"
-                      fill="<?= $total > 0 ? '#6c5a28' : '#8d99ae' ?>" font-size="11"><?= $total ?></text>
-                <text x="<?= sprintf('%.1f', $cx) ?>" y="<?= $H - 8 ?>" text-anchor="middle"
-                      fill="#8a7d4d" font-size="11"><?= e($label) ?></text>
+                <polyline points="<?= $line ?>" fill="none" stroke="<?= $color ?>"
+                          stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+                <?php foreach ($pts as [$x, $y, $v, $i]): ?>
+                    <?php $label = $labels[$months[$i]] ?? $months[$i]; ?>
+                    <circle cx="<?= sprintf('%.1f', $x) ?>" cy="<?= sprintf('%.1f', $y) ?>" r="3"
+                            fill="#fffdf6" stroke="<?= $color ?>" stroke-width="1.6">
+                        <title><?= e($cu['name']) ?> — <?= e($label) ?>: <?= $v ?> <?= plural_ru($v, 'вход', 'входа', 'входов') ?></title>
+                    </circle>
+                <?php endforeach; ?>
             <?php endforeach; ?>
         </svg>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <?php foreach ($chartUsers as $ui => $cu): ?>
+                <?php
+                $sum = 0;
+                foreach ($months as $m) {
+                    $sum += (int)($cu['values'][$m] ?? 0);
+                }
+                ?>
+                <span class="badge text-bg-light border fw-normal">
+                    <span class="d-inline-block me-1" style="width:16px;height:3px;vertical-align:middle;background:<?= $colors[$ui] ?>;"></span>
+                    <?= e($cu['name']) ?> — <?= $sum ?>
+                </span>
+            <?php endforeach; ?>
+        </div>
         <div class="small text-body-secondary mt-1">
             Всего за 6 месяцев: <?= $grandTotal ?> <?= plural_ru($grandTotal, 'вход', 'входа', 'входов') ?>.
-            Наведите на столбец, чтобы увидеть число участников за месяц.
+            Наведите на точку, чтобы увидеть число входов участника за месяц.
         </div>
     </div>
 <?php endif; ?>

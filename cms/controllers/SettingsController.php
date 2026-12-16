@@ -265,18 +265,6 @@ class SettingsController
         $months = $this->recentMonths();
         $monthLabels = $this->monthLabels($months);
 
-        // итоги по месяцам для графика: всего входов и сколько участников заходило
-        $monthTotals = array_fill_keys($months, 0);
-        $monthUsers = array_fill_keys($months, 0);
-        foreach ($byUser as $data) {
-            foreach ($data['months'] as $ym => $cnt) {
-                if (isset($monthTotals[$ym])) {
-                    $monthTotals[$ym] += (int)$cnt;
-                    $monthUsers[$ym]++;
-                }
-            }
-        }
-
         // только те, у кого есть входы
         $users = array_values(array_filter(
             Db::fetchAll('SELECT id, address_term, name, role, is_active FROM users'),
@@ -297,6 +285,19 @@ class SettingsController
             return $dir === 'desc' ? -$cmp : $cmp;
         });
 
+        // ряд для линейного графика: у каждого участника — своя линия по месяцам
+        $chartUsers = [];
+        foreach ($users as $u) {
+            $uid = (int)$u['id'];
+            $values = [];
+            foreach ($months as $m) {
+                $values[$m] = (int)($byUser[$uid]['months'][$m] ?? 0);
+            }
+            $chartUsers[] = ['id' => $uid, 'name' => full_name($u), 'values' => $values];
+        }
+        // легенда и цвета не должны зависеть от сортировки таблицы
+        usort($chartUsers, static fn(array $a, array $b): int => mb_strtolower($a['name']) <=> mb_strtolower($b['name']));
+
         return [
             'statsVisits' => $visits,
             'statsUsers' => $users,
@@ -306,8 +307,7 @@ class SettingsController
             'statsChart' => [
                 'months' => $months,
                 'labels' => $monthLabels,
-                'totals' => $monthTotals,
-                'users' => $monthUsers,
+                'users' => $chartUsers,
             ],
             'sort' => $sort,
             'dir' => $dir,
