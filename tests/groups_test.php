@@ -367,6 +367,19 @@ loginAs($member1);
 $oldMeeting = render('MeetingController', 'view', ['id' => (string)$m1]);
 check('переведённый не открывает встречи старой группы', has($oldMeeting, 'Встреча не найдена'));
 
+echo "\nАдминистратор как участник своей группы\n";
+$adminInGroup = addUser([
+    'name' => 'АдминВГруппе', 'role' => 'Администратор', 'group_id' => 1,
+    'login' => 'adm_g1', 'email' => 'admg1@example.com',
+]);
+loginAs($adminInGroup);
+$eligibleIds = array_map('intval', array_column(attendance_eligible(), 'id'));
+check('Администратор, входящий в группу, виден среди участников встречи', in_array($adminInGroup, $eligibleIds, true));
+check('Старший группы тоже в списке', in_array($senior1, $eligibleIds, true));
+check('Администратор без группы в участники не попадает', !in_array($admin, $eligibleIds, true));
+$meetingView = render('MeetingController', 'view', ['id' => (string)$m1]);
+check('на странице встречи Администратор-участник есть в списке явки', has($meetingView, 'АдминВГруппе'));
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }
