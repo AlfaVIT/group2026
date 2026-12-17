@@ -9,7 +9,7 @@ class AdminController
     public function index(): void
     {
         $tab = get_str('tab', 'groups');
-        if (!in_array($tab, ['groups', 'pending', 'move', 'admins'], true)) {
+        if (!in_array($tab, ['groups', 'pending', 'move', 'admins', 'stats'], true)) {
             $tab = 'groups';
         }
 
@@ -74,6 +74,15 @@ class AdminController
             $candParams
         ));
         $formGroups = Db::fetchAll('SELECT id, name, is_active FROM groups ORDER BY name');
+        $groupStats = [];
+        if ($tab === 'stats') {
+            foreach ($groups as $g) {
+                $groupStats[] = [
+                    'group' => $g,
+                    'stats' => group_activity_stats((int)$g['id']),
+                ];
+            }
+        }
 
         view('admin', [
             'title' => 'Администрирование',
@@ -86,6 +95,7 @@ class AdminController
             'promoteCandidates' => $promoteCandidates,
             'promoteGroup' => $promoteGroup,
             'formGroups' => $formGroups,
+            'groupStats' => $groupStats,
             'currentGroupId' => current_group_id(),
         ]);
     }

@@ -540,6 +540,103 @@ function group_register_user(array $group, array $input): array
 }
 
 /**
+ * Статистика активности группы за последние $months календарных месяцев
+ * (включая текущий месяц):
+ *  - количество встреч (включая события/выезды) всего и в текущем месяце;
+ *  - среднее число встреч в месяц (с учётом даты создания группы);
+ *  - распределение отметок явки: очно (present), заочно (online), отсутствие (absent).
+ *
+ * @return array{
+ *   period_from: string, period_to: string, current_month: string, months_count: int,
+ *   meetings_total: int, meetings_current_month: int, meetings_per_month: float,
+ *   marks_total: int, present: int, online: int, absent: int,
+ *   present_percent: float|null, online_percent: float|null, absent_percent: float|null
+ * }
+ */
+function group_activity_stats(int $groupId, ?string $today = null, int $months = 6): array
+{
+    $months = max(1, $months);
+    $today = $today ?: date('Y-m-d');
+    $todayTs = strtotime($today) ?: time();
+    $currentMonth = date('Y-m', $todayTs);
+    $monthStartTs = strtotime(date('Y-m-01', $todayTs));
+    $periodStart = date('Y-m-01', strtotime('-' . ($months - 1) . ' months', $monthStartTs));
+    $periodEnd = date('Y-m-t', $todayTs);
+
+    $result = [
+        'period_from' => $periodStart,
+        'period_to' => $periodEnd,
+        'current_month' => $currentMonth,
+        'months_count' => $months,
+        'meetings_total' => 0,
+        'meetings_current_month' => 0,
+        'meetings_per_month' => 0.0,
+        'marks_total' => 0,
+        'present' => 0,
+        'online' => 0,
+        'absent' => 0,
+        'present_percent' => null,
+        'online_percent' => null,
+        'absent_percent' => null,
+    ];
+
+    $group = Db::fetch('SELECT id, created_at FROM groups WHERE id = ?', [$groupId]);
+    if (!$group) {
+        return $result;
+    }
+
+    // Если группа создана внутри периода — среднее считаем по месяцам её существования.
+    $createdTs = !empty($group['created_at']) ? strtotime((string)$group['created_at']) : false;
+    if ($createdTs !== false) {
+        $createdMonth = date('Y-m-01', $createdTs);
+        if ($createdMonth > $periodStart) {
+            $createdMonthTs = strtotime($createdMonth);
+            $activeMonths = ((int)date('Y', $todayTs) - (int)date('Y', $createdMonthTs)) * 12
+                + ((int)date('n', $todayTs) - (int)date('n', $createdMonthTs)) + 1;
+            $result['months_count'] = max(1, min($months, $activeMonths));
+        }
+    }
+
+    $result['meetings_total'] = (int)(Db::value(
+        'SELECT COUNT(*) FROM meetings
+         WHERE group_id = ? AND substr(date, 1, 10) >= ? AND substr(date, 1, 10) <= ?',
+        [$groupId, $periodStart, $periodEnd]
+    ) ?? 0);
+    $result['meetings_current_month'] = (int)(Db::value(
+        'SELECT COUNT(*) FROM meetings WHERE group_id = ? AND substr(date, 1, 7) = ?',
+        [$groupId, $currentMonth]
+    ) ?? 0);
+    $result['meetings_per_month'] = $result['meetings_total'] / $result['months_count'];
+
+    $counts = ['present' => 0, 'online' => 0, 'absent' => 0];
+    foreach (Db::fetchAll(
+        "SELECT a.status, COUNT(*) AS cnt
+         FROM attendance a JOIN meetings m ON m.id = a.meeting_id
+         WHERE m.group_id = ?
+           AND substr(m.date, 1, 10) >= ? AND substr(m.date, 1, 10) <= ?
+           AND a.status IN ('present', 'online', 'absent')
+         GROUP BY a.status",
+        [$groupId, $periodStart, $periodEnd]
+    ) as $row) {
+        $status = (string)$row['status'];
+        if (isset($counts[$status])) {
+            $counts[$status] = (int)$row['cnt'];
+        }
+    }
+    $total = array_sum($counts);
+    $result['marks_total'] = $total;
+    foreach ($counts as $status => $cnt) {
+        $result[$status] = $cnt;
+    }
+    if ($total > 0) {
+        $result['present_percent'] = round($counts['present'] * 100 / $total, 1);
+        $result['online_percent'] = round($counts['online'] * 100 / $total, 1);
+        $result['absent_percent'] = round($counts['absent'] * 100 / $total, 1);
+    }
+    return $result;
+}
+
+/**
  * Регистрация нового администратора платформы со страницы «Администрирование».
  * Учётная запись сразу активна и подтверждена; группа необязательна — если она
  * указана, администратор участвует во встречах этой группы как её участник.

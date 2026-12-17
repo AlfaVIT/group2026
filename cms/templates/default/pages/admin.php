@@ -1,6 +1,6 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">Администрирование</h1>
-    <span class="small text-body-secondary">Группы, заявки на регистрацию и перевод участников</span>
+    <span class="small text-body-secondary">Группы, заявки на регистрацию, перевод участников и статистика</span>
 </div>
 
 <ul class="nav nav-tabs mb-4" role="tablist">
@@ -28,6 +28,10 @@
            href="<?= url('admin', ['tab' => 'admins']) ?>">
             Администраторы <span class="badge text-bg-secondary"><?= count($admins) ?></span>
         </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link <?= $tab === 'stats' ? 'active' : '' ?>"
+           href="<?= url('admin', ['tab' => 'stats']) ?>">Статистика</a>
     </li>
 </ul>
 
@@ -321,6 +325,117 @@
                         <?php else: ?>
                             <span class="text-body-secondary">— без группы —</span>
                         <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+
+<?php elseif ($tab === 'stats'): ?>
+    <?php
+    $fmtNum = static function (float $value): string {
+        $s = number_format($value, 1, ',', '');
+        return rtrim(rtrim($s, '0'), ',');
+    };
+    $fmtPct = static function (?float $value): string {
+        if ($value === null) {
+            return '—';
+        }
+        $s = number_format($value, 1, ',', '');
+        return rtrim(rtrim($s, '0'), ',') . '%';
+    };
+    ?>
+    <div class="text-body-secondary small mb-3">
+        Период: последние 6 календарных месяцев (включая текущий). «Встреч в месяц» — среднее число
+        встреч и событий группы за месяц. Проценты рассчитаны по всем отметкам явки участников
+        на встречах группы: «Очно» — «Буду присутствовать», «Заочно» — «Буду онлайн»,
+        «Отсутствуют» — «Буду отсутствовать».
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Группа</th>
+                <th>Встреч в месяц</th>
+                <th>Очно</th>
+                <th>Заочно</th>
+                <th>Отсутствуют</th>
+                <th class="text-end">Отметок</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php if (!$groupStats): ?>
+                <tr><td colspan="6" class="text-body-secondary small">Групп нет</td></tr>
+            <?php endif; ?>
+            <?php foreach ($groupStats as $row): ?>
+                <?php
+                $g = $row['group'];
+                $s = $row['stats'];
+                $totalMarks = (int)$s['marks_total'];
+                ?>
+                <tr>
+                    <td style="min-width: 230px;">
+                        <div class="fw-semibold">
+                            <?= e($g['name']) ?>
+                            <?php if (empty($g['is_active'])): ?>
+                                <span class="badge text-bg-secondary ms-1">не активна</span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($totalMarks > 0): ?>
+                            <div class="progress mt-2" style="height: 8px;" role="progressbar"
+                                 aria-label="Распределение явки группы <?= e($g['name']) ?>">
+                                <?php if ((int)$s['present'] > 0): ?>
+                                    <div class="progress-bar bg-success"
+                                         style="width: <?= e((string)$s['present_percent']) ?>%"></div>
+                                <?php endif; ?>
+                                <?php if ((int)$s['online'] > 0): ?>
+                                    <div class="progress-bar bg-info"
+                                         style="width: <?= e((string)$s['online_percent']) ?>%"></div>
+                                <?php endif; ?>
+                                <?php if ((int)$s['absent'] > 0): ?>
+                                    <div class="progress-bar bg-danger"
+                                         style="width: <?= e((string)$s['absent_percent']) ?>%"></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                    </td>
+                    <td class="small">
+                        <div class="fw-semibold">
+                            <?= e($fmtNum((float)$s['meetings_per_month'])) ?>
+                            <span class="fw-normal text-body-secondary">/ мес.</span>
+                        </div>
+                        <div class="text-body-secondary">
+                            в текущем месяце: <?= (int)$s['meetings_current_month'] ?>
+                            · всего за <?= (int)$s['months_count'] ?> мес.: <?= (int)$s['meetings_total'] ?>
+                        </div>
+                    </td>
+                    <td class="small">
+                        <?php if ($totalMarks > 0): ?>
+                            <span class="badge text-bg-success"><?= e($fmtPct($s['present_percent'])) ?></span>
+                            <div class="text-body-secondary mt-1"><?= (int)$s['present'] ?> из <?= $totalMarks ?></div>
+                        <?php else: ?>
+                            <span class="text-body-secondary">—</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="small">
+                        <?php if ($totalMarks > 0): ?>
+                            <span class="badge text-bg-info text-dark"><?= e($fmtPct($s['online_percent'])) ?></span>
+                            <div class="text-body-secondary mt-1"><?= (int)$s['online'] ?> из <?= $totalMarks ?></div>
+                        <?php else: ?>
+                            <span class="text-body-secondary">—</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="small">
+                        <?php if ($totalMarks > 0): ?>
+                            <span class="badge text-bg-danger"><?= e($fmtPct($s['absent_percent'])) ?></span>
+                            <div class="text-body-secondary mt-1"><?= (int)$s['absent'] ?> из <?= $totalMarks ?></div>
+                        <?php else: ?>
+                            <span class="text-body-secondary">—</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="small text-end">
+                        <?= $totalMarks > 0 ? $totalMarks : '—' ?>
                     </td>
                 </tr>
             <?php endforeach; ?>

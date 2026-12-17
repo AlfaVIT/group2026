@@ -872,6 +872,51 @@ eq('встреча с неактивным гостем не создана', 0,
 ));
 
 echo "\nСправка: видеоинструкции\n";
+// Статистика по группам на странице администратора.
+echo "\nСтатистика по группам\n";
+$gStats = group_create('Группа Статистики');
+Db::update('groups', ['created_at' => '2026-07-01 10:00:00'], ['id' => $gStats]);
+$stUser1 = addUser(['name' => 'СтатУчастник1', 'role' => 'СестраБрат', 'group_id' => $gStats, 'login' => 'st1', 'email' => 'st1@example.com']);
+$stUser2 = addUser(['name' => 'СтатУчастник2', 'role' => 'СестраБрат', 'group_id' => $gStats, 'login' => 'st2', 'email' => 'st2@example.com']);
+$stM1 = Db::insert('meetings', ['date' => '2026-12-05T19:00', 'group_id' => $gStats, 'topic' => 'СтатДекабрь1']);
+$stM2 = Db::insert('meetings', ['date' => '2026-12-12T19:00', 'group_id' => $gStats, 'topic' => 'СтатДекабрь2']);
+$stM3 = Db::insert('meetings', ['date' => '2026-09-10T19:00', 'group_id' => $gStats, 'topic' => 'СтатСентябрь']);
+$stM4 = Db::insert('meetings', ['date' => '2026-11-10T19:00', 'group_id' => $gStats, 'topic' => 'СтатНоябрь']);
+$stMOld = Db::insert('meetings', ['date' => '2026-01-10T19:00', 'group_id' => $gStats, 'topic' => 'СтатСтарьё']);
+$stOther = Db::insert('meetings', ['date' => '2026-12-03T19:00', 'group_id' => $g2, 'topic' => 'СтатЧужая']);
+foreach ([
+    [$stM1, $stUser1, 'present'], [$stM1, $stUser2, 'online'],
+    [$stM2, $stUser1, 'absent'], [$stM2, $stUser2, 'present'],
+    [$stM3, $stUser1, 'present'], [$stM4, $stUser2, 'online'],
+    [$stMOld, $stUser1, 'present'], [$stOther, $stUser1, 'present'],
+] as [$mid, $uid, $status]) {
+    Db::insert('attendance', ['meeting_id' => $mid, 'user_id' => $uid, 'status' => $status]);
+}
+$stResult = group_activity_stats($gStats, '2026-12-17');
+eq('статистика: период с начала 6-го месяца', '2026-07-01', $stResult['period_from']);
+eq('статистика: months_count', 6, $stResult['months_count']);
+eq('статистика: встреч всего за период', 4, $stResult['meetings_total']);
+eq('статистика: встреч в текущем месяце', 2, $stResult['meetings_current_month']);
+check('статистика: встреч в месяц (4/6)', abs($stResult['meetings_per_month'] - 0.6667) < 0.001);
+eq('статистика: всего отметок', 6, $stResult['marks_total']);
+eq('статистика: очно', 3, $stResult['present']);
+eq('статистика: заочно', 2, $stResult['online']);
+eq('статистика: отсутствуют', 1, $stResult['absent']);
+eq('статистика: процент очно', 50.0, $stResult['present_percent']);
+eq('статистика: процент заочно', 33.3, $stResult['online_percent']);
+eq('статистика: процент отсутствующих', 16.7, $stResult['absent_percent']);
+$gStatsEmpty = group_create('Пустая Статистики');
+$stEmpty = group_activity_stats($gStatsEmpty, '2026-12-17');
+eq('статистика: пустая группа — нет отметок', 0, $stEmpty['marks_total']);
+eq('статистика: пустая группа — процент null', null, $stEmpty['present_percent']);
+loginAs($admin);
+$statsTab = render('AdminController', 'index', ['tab' => 'stats']);
+check('вкладка статистики в админке есть', has($statsTab, 'tab=stats') || has($statsTab, 'Статистика'));
+check('статистика: группа показана', has($statsTab, 'Группа Статистики'));
+check('статистика: среднее встреч в месяц', has($statsTab, '0,7'));
+check('статистика: проценты очно/заочно/отсутствуют', has($statsTab, '50%') && has($statsTab, '33,3%') && has($statsTab, '16,7%'));
+check('статистика: встречи текущего месяца', has($statsTab, 'в текущем месяце: 2'));
+
 $helpHtml = render('HelpController', 'index');
 check('в содержании справки есть видеоинструкции', has($helpHtml, 'data-help="videos"'));
 check('в справке есть раздел видеоинструкций', has($helpHtml, 'id="help-videos"'));
