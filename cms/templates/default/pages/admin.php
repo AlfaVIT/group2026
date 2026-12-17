@@ -224,35 +224,59 @@
             <div class="card h-100">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Из активных участников групп</h2>
+                    <p class="small text-body-secondary">
+                        Активному подтверждённому участнику назначается роль «Администратор».
+                        Его группа, логин, пароль и данные сохраняются; в группе он остаётся участником.
+                        Если назначить Старшего группы, группа останется без Старшего до назначения нового.
+                    </p>
+                    <form method="get" action="<?= e(url('admin')) ?>" class="row g-2 align-items-end mb-3">
+                        <input type="hidden" name="p" value="admin">
+                        <input type="hidden" name="tab" value="admins">
+                        <div class="col-sm-8">
+                            <label class="form-label small" for="promote_group">Отбор по группе</label>
+                            <select class="form-select form-select-sm" id="promote_group" name="promote_group"
+                                    onchange="this.form.submit()">
+                                <option value="all" <?= $promoteGroup === 'all' ? 'selected' : '' ?>>Все группы</option>
+                                <?php foreach (($formGroups ?? []) as $g): ?>
+                                    <?php if (empty($g['is_active'])) { continue; } ?>
+                                    <option value="<?= (int)$g['id'] ?>"
+                                        <?= $promoteGroup === (string)$g['id'] ? 'selected' : '' ?>>
+                                        <?= e($g['name']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-sm-4">
+                            <button class="btn btn-sm btn-outline-secondary w-100" type="submit">Показать</button>
+                        </div>
+                    </form>
                     <?php if ($promoteCandidates): ?>
-                        <p class="small text-body-secondary">
-                            Активному подтверждённому участнику назначается роль «Администратор».
-                            Его группа, логин, пароль и данные сохраняются; в группе он остаётся участником.
-                            Если назначить Старшего группы, группа останется без Старшего до назначения нового.
-                        </p>
-                        <form method="post" action="<?= url('admin_promote') ?>" class="row g-3"
-                              onsubmit="return confirm('Назначить выбранного участника Администратором?');">
-                            <?= csrf_field() ?>
-                            <div class="col-12">
-                                <label class="form-label small" for="promote_user_id">Участник</label>
-                                <select class="form-select" id="promote_user_id" name="user_id" required>
-                                    <option value="">— выберите участника —</option>
-                                    <?php foreach ($promoteCandidates as $c): ?>
-                                        <option value="<?= (int)$c['id'] ?>">
-                                            <?= e((string)$c['group_name']) ?> —
-                                            <?= e(full_name($c)) ?>
-                                            (<?= e((string)$c['role']) ?><?= (string)$c['login'] !== '' ? ', ' . e((string)$c['login']) : '' ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="col-12">
-                                <button class="btn btn-outline-primary" type="submit">Назначить администратором</button>
-                            </div>
-                        </form>
+                    <form method="post" action="<?= url('admin_promote') ?>" class="row g-3"
+                          onsubmit="return confirm('Назначить выбранного участника Администратором?');">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="promote_group" value="<?= e((string)$promoteGroup) ?>">
+                        <div class="col-12">
+                            <label class="form-label small" for="promote_user_id">Участник</label>
+                            <select class="form-select" id="promote_user_id" name="user_id" required>
+                                <option value="">— выберите участника —</option>
+                                <?php foreach ($promoteCandidates as $c): ?>
+                                    <option value="<?= (int)$c['id'] ?>">
+                                        <?= e((string)$c['group_name']) ?> —
+                                        <?= e(full_name($c)) ?>
+                                        (<?= e((string)$c['role']) ?><?= (string)$c['login'] !== '' ? ', ' . e((string)$c['login']) : '' ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <button class="btn btn-outline-primary" type="submit">Назначить администратором</button>
+                        </div>
+                    </form>
                     <?php else: ?>
                         <div class="text-body-secondary small">
-                            Нет активных подтверждённых участников активных групп, которых можно назначить администратором.
+                            <?= $promoteGroup === 'all'
+                                ? 'Нет активных подтверждённых участников активных групп, которых можно назначить администратором.'
+                                : 'В выбранной группе нет активных подтверждённых участников, которых можно назначить администратором.' ?>
                         </div>
                     <?php endif; ?>
                 </div>

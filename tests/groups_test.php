@@ -418,6 +418,11 @@ check('неактивный кандидат скрыт', !has($adminsTab, 'Ка
 check('гость не предлагается к назначению', !has($adminsTab, 'КандидатГость'));
 check('участник неактивной группы скрыт', !has($adminsTab, 'КандидатНеактГруппы'));
 check('действующие администраторы показаны', has($adminsTab, 'Админ') && has($adminsTab, 'это вы'));
+check('есть отбор участников по группе', has($adminsTab, 'name="promote_group"') && has($adminsTab, 'Отбор по группе'));
+$filteredAdminsTab = render('AdminController', 'index', ['tab' => 'admins', 'promote_group' => (string)$g3]);
+check('отбор по группе оставляет участников выбранной группы', has($filteredAdminsTab, 'КандидатАктивный'));
+check('отбор по группе скрывает участников других групп', !has($filteredAdminsTab, 'УчастникВторой'));
+check('выбранная группа отмечена в отборе', has($filteredAdminsTab, 'option value="' . $g3 . '"') && has($filteredAdminsTab, 'selected'));
 
 $newAdm = admin_register_user([
     'address_term' => 'брат', 'name' => 'НовыйАдминистратор', 'login' => 'NewAdmin',

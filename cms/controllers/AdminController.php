@@ -41,15 +41,31 @@ class AdminController
              FROM users u LEFT JOIN groups g ON g.id = u.group_id
              WHERE u.role = 'Администратор'"
         ));
+        $promoteGroup = get_str('promote_group', 'all');
+        if ($promoteGroup !== 'all'
+            && (!preg_match('/^\d+$/', $promoteGroup)
+                || !Db::value('SELECT id FROM groups WHERE id = ?', [(int)$promoteGroup]))) {
+            $promoteGroup = 'all';
+        }
         $promoteRoles = array_values(array_diff(ATTENDANCE_ROLES, ['Администратор']));
         $rolePh = implode(',', array_fill(0, count($promoteRoles), '?'));
+        $candWhere = [
+            'u.is_active = 1',
+            'u.is_approved = 1',
+            'g.is_active = 1',
+            "u.role IN ($rolePh)",
+        ];
+        $candParams = $promoteRoles;
+        if ($promoteGroup !== 'all') {
+            $candWhere[] = 'u.group_id = ?';
+            $candParams[] = (int)$promoteGroup;
+        }
         $promoteCandidates = sort_by_name(Db::fetchAll(
             "SELECT u.id, u.address_term, u.name, u.role, u.login, u.email,
                     u.group_id, g.name AS group_name
              FROM users u JOIN groups g ON g.id = u.group_id
-             WHERE u.is_active = 1 AND u.is_approved = 1 AND g.is_active = 1
-               AND u.role IN ($rolePh)",
-            $promoteRoles
+             WHERE " . implode(' AND ', $candWhere),
+            $candParams
         ));
         $formGroups = Db::fetchAll('SELECT id, name, is_active FROM groups ORDER BY name');
 
@@ -62,6 +78,7 @@ class AdminController
             'moveUsers' => $moveUsers,
             'admins' => $admins,
             'promoteCandidates' => $promoteCandidates,
+            'promoteGroup' => $promoteGroup,
             'formGroups' => $formGroups,
             'currentGroupId' => current_group_id(),
         ]);
@@ -215,16 +232,21 @@ class AdminController
     public function promoteAdmin(): void
     {
         $id = (int)($_POST['user_id'] ?? 0);
+        $back = ['tab' => 'admins'];
+        $returnGroup = input('promote_group', 'all');
+        if (preg_match('/^\d+$/', $returnGroup) && (int)$returnGroup > 0) {
+            $back['promote_group'] = (int)$returnGroup;
+        }
         $res = admin_promote_user($id);
         if ($res['errors']) {
             set_flash(implode('<br>', array_map('e', $res['errors'])), 'danger');
-            redirect(url('admin', ['tab' => 'admins']));
+            redirect(url('admin', $back));
         }
         $user = Db::fetch('SELECT id, address_term, name FROM users WHERE id = ?', [$res['id']]);
         set_flash(
             'Участник назначен Администратором: ' . e($user ? full_name($user) : '#' . $res['id']),
             'success'
         );
-        redirect(url('admin', ['tab' => 'admins']));
+        redirect(url('admin', $back));
     }
 }
