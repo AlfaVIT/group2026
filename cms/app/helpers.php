@@ -539,6 +539,119 @@ function group_register_user(array $group, array $input): array
     return ['errors' => [], 'id' => $id];
 }
 
+/**
+ * Регистрация нового администратора платформы со страницы «Администрирование».
+ * Учётная запись сразу активна и подтверждена; группа необязательна — если она
+ * указана, администратор участвует во встречах этой группы как её участник.
+ *
+ * @return array{errors: string[], id: int}
+ */
+function admin_register_user(array $input): array
+{
+    $addressTerm = (string)($input['address_term'] ?? 'брат');
+    $name = trim((string)($input['name'] ?? ''));
+    $login = mb_strtolower(trim((string)($input['login'] ?? '')));
+    $email = mb_strtolower(trim((string)($input['email'] ?? '')));
+    $password = (string)($input['password'] ?? '');
+    $passwordConfirm = (string)($input['password_confirm'] ?? '');
+    $groupId = (int)($input['group_id'] ?? 0);
+    $errors = [];
+
+    if (!in_array($addressTerm, ADDRESS_TERMS, true)) {
+        $errors[] = 'Выберите обращение';
+    }
+    if (mb_strlen($name) < 2) {
+        $errors[] = 'Укажите имя (не менее 2 символов)';
+    }
+    if ($login === '') {
+        $errors[] = 'Укажите логин';
+    } elseif (mb_strlen($login) < 3) {
+        $errors[] = 'Логин должен быть не короче 3 символов';
+    } elseif (preg_match('/[\s@]/', $login)) {
+        $errors[] = 'Логин не должен содержать пробелы и символ @';
+    } elseif (Db::fetch('SELECT id FROM users WHERE lower(login) = lower(?)', [$login])) {
+        $errors[] = 'Пользователь с таким логином уже существует';
+    }
+    if ($email !== '') {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Укажите корректный email';
+        } elseif (user_email_taken($email)) {
+            $errors[] = 'Пользователь с таким email уже существует';
+        }
+    }
+    if (mb_strlen($password) < 6) {
+        $errors[] = 'Пароль должен быть не короче 6 символов';
+    } elseif ($password !== $passwordConfirm) {
+        $errors[] = 'Пароли не совпадают';
+    }
+    if ($groupId > 0 && !Db::value('SELECT id FROM groups WHERE id = ?', [$groupId])) {
+        $errors[] = 'Группа не найдена';
+    }
+    if ($errors) {
+        return ['errors' => $errors, 'id' => 0];
+    }
+
+    $id = Db::insert('users', [
+        'address_term' => $addressTerm,
+        'name' => $name,
+        'login' => $login,
+        'email' => $email,
+        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+        'role' => 'Администратор',
+        'is_active' => 1,
+        'is_approved' => 1,
+        'group_id' => $groupId > 0 ? $groupId : null,
+    ]);
+    return ['errors' => [], 'id' => $id];
+}
+
+/**
+ * Назначение администратором активного подтверждённого участника группы.
+ * Группа и все данные участника сохраняются; если назначен Старший группы,
+ * группа остаётся без Старшего до назначения нового.
+ *
+ * @return array{errors: string[], id: int}
+ */
+function admin_promote_user(int $userId): array
+{
+    if ($userId <= 0) {
+        return ['errors' => ['Выберите участника'], 'id' => 0];
+    }
+    $user = Db::fetch('SELECT * FROM users WHERE id = ?', [$userId]);
+    if (!$user) {
+        return ['errors' => ['Участник не найден'], 'id' => 0];
+    }
+    $errors = [];
+    if ((string)$user['role'] === 'Администратор') {
+        $errors[] = 'Участник уже является Администратором';
+    }
+    if (empty($user['is_active'])) {
+        $errors[] = 'Учётная запись участника неактивна';
+    }
+    if (empty($user['is_approved'])) {
+        $errors[] = 'Регистрация участника ещё не подтверждена';
+    }
+    $gid = (int)($user['group_id'] ?? 0);
+    $group = $gid > 0 ? Db::fetch('SELECT * FROM groups WHERE id = ?', [$gid]) : null;
+    if (!$group) {
+        $errors[] = 'Участник не привязан к группе';
+    } elseif (empty($group['is_active'])) {
+        $errors[] = 'Группа участника не активна';
+    }
+    $promotableRoles = array_values(array_diff(ATTENDANCE_ROLES, ['Администратор']));
+    if (!in_array((string)$user['role'], $promotableRoles, true) && (string)$user['role'] !== 'Администратор') {
+        $errors[] = 'Назначить Администратором можно только активного участника группы';
+    }
+    if ($errors) {
+        return ['errors' => $errors, 'id' => 0];
+    }
+
+    Db::update('users', ['role' => 'Администратор'], ['id' => $userId]);
+    // если назначен Старший группы — группа не должна ссылаться на него как на Старшего
+    Db::q('UPDATE groups SET senior_user_id = NULL WHERE senior_user_id = ?', [$userId]);
+    return ['errors' => [], 'id' => $userId];
+}
+
 /** Пользователи группы (по умолчанию — текущей группы). */
 function group_users(int $groupId = 0): array
 {

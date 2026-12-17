@@ -23,6 +23,12 @@
         <a class="nav-link <?= $tab === 'move' ? 'active' : '' ?>"
            href="<?= url('admin', ['tab' => 'move']) ?>">Перевод участников</a>
     </li>
+    <li class="nav-item">
+        <a class="nav-link <?= $tab === 'admins' ? 'active' : '' ?>"
+           href="<?= url('admin', ['tab' => 'admins']) ?>">
+            Администраторы <span class="badge text-bg-secondary"><?= count($admins) ?></span>
+        </a>
+    </li>
 </ul>
 
 <?php if ($tab === 'groups'): ?>
@@ -139,6 +145,158 @@
                             <input type="hidden" name="back" value="admin">
                             <button class="btn btn-sm btn-success" type="submit">Подтвердить</button>
                         </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+
+<?php elseif ($tab === 'admins'): ?>
+    <div class="text-body-secondary small mb-4">
+        Администратор имеет полный доступ к сайту, видит все группы и может управлять ими.
+        Если указать группу, администратор остаётся её участником и учитывается во встречах этой группы.
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Новый администратор</h2>
+                    <form method="post" action="<?= url('admin_create') ?>" class="row g-3" data-no-ajax>
+                        <?= csrf_field() ?>
+                        <div class="col-12">
+                            <label class="form-label small" for="adm_term">Обращение</label>
+                            <div class="input-group">
+                                <select class="form-select" id="adm_term" name="address_term">
+                                    <?php foreach (ADDRESS_TERMS as $term): ?>
+                                        <option value="<?= e($term) ?>"><?= e(ucfirst($term)) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <input class="form-control" type="text" name="name" required minlength="2"
+                                       placeholder="Имя" aria-label="Имя">
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small" for="adm_login">Логин</label>
+                            <input class="form-control" type="text" id="adm_login" name="login" required
+                                   minlength="3" maxlength="64" autocomplete="off">
+                            <div class="form-text">По логину или email администратор входит на сайт.</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small" for="adm_email">Email <span class="text-body-secondary">(необязательно)</span></label>
+                            <input class="form-control" type="email" id="adm_email" name="email" maxlength="128"
+                                   autocomplete="off">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small" for="adm_password">Пароль</label>
+                            <input class="form-control" type="password" id="adm_password" name="password" required
+                                   minlength="6" autocomplete="new-password">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small" for="adm_password_confirm">Повторите пароль</label>
+                            <input class="form-control" type="password" id="adm_password_confirm" name="password_confirm"
+                                   required minlength="6" autocomplete="new-password">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small" for="adm_group">Группа <span class="text-body-secondary">(необязательно)</span></label>
+                            <select class="form-select" id="adm_group" name="group_id">
+                                <option value="0">— без группы —</option>
+                                <?php foreach (($formGroups ?? []) as $g): ?>
+                                    <option value="<?= (int)$g['id'] ?>">
+                                        <?= e($g['name']) ?><?= empty($g['is_active']) ? ' (не активна)' : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text">
+                                Без группы администратор не участвует во встречах. С группой — участвует как её участник.
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <button class="btn btn-primary" type="submit">Зарегистрировать администратора</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Из активных участников групп</h2>
+                    <?php if ($promoteCandidates): ?>
+                        <p class="small text-body-secondary">
+                            Активному подтверждённому участнику назначается роль «Администратор».
+                            Его группа, логин, пароль и данные сохраняются; в группе он остаётся участником.
+                            Если назначить Старшего группы, группа останется без Старшего до назначения нового.
+                        </p>
+                        <form method="post" action="<?= url('admin_promote') ?>" class="row g-3"
+                              onsubmit="return confirm('Назначить выбранного участника Администратором?');">
+                            <?= csrf_field() ?>
+                            <div class="col-12">
+                                <label class="form-label small" for="promote_user_id">Участник</label>
+                                <select class="form-select" id="promote_user_id" name="user_id" required>
+                                    <option value="">— выберите участника —</option>
+                                    <?php foreach ($promoteCandidates as $c): ?>
+                                        <option value="<?= (int)$c['id'] ?>">
+                                            <?= e((string)$c['group_name']) ?> —
+                                            <?= e(full_name($c)) ?>
+                                            (<?= e((string)$c['role']) ?><?= (string)$c['login'] !== '' ? ', ' . e((string)$c['login']) : '' ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <button class="btn btn-outline-primary" type="submit">Назначить администратором</button>
+                            </div>
+                        </form>
+                    <?php else: ?>
+                        <div class="text-body-secondary small">
+                            Нет активных подтверждённых участников активных групп, которых можно назначить администратором.
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h2 class="h5 mt-4 mb-2">Действующие администраторы</h2>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+            <tr>
+                <th>Администратор</th>
+                <th>Логин / email</th>
+                <th>Группа</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php if (!$admins): ?>
+                <tr><td colspan="3" class="text-body-secondary small">Администраторов нет</td></tr>
+            <?php endif; ?>
+            <?php foreach ($admins as $a): ?>
+                <tr>
+                    <td class="small fw-semibold">
+                        <?= e(full_name($a)) ?>
+                        <?php if ((int)$a['id'] === Auth::id()): ?>
+                            <span class="badge text-bg-info ms-1">это вы</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="small">
+                        <?= e((string)$a['login']) ?>
+                        <?php if ((string)$a['email'] !== ''): ?>
+                            <div class="text-body-secondary"><?= e((string)$a['email']) ?></div>
+                        <?php endif; ?>
+                    </td>
+                    <td class="small">
+                        <?php if (!empty($a['group_name'])): ?>
+                            <?= e((string)$a['group_name']) ?>
+                            <?php if (empty($a['group_is_active'])): ?>
+                                <span class="badge text-bg-secondary ms-1">не активна</span>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <span class="text-body-secondary">— без группы —</span>
+                        <?php endif; ?>
                     </td>
                 </tr>
             <?php endforeach; ?>

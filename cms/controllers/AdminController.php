@@ -9,7 +9,7 @@ class AdminController
     public function index(): void
     {
         $tab = get_str('tab', 'groups');
-        if (!in_array($tab, ['groups', 'pending', 'move'], true)) {
+        if (!in_array($tab, ['groups', 'pending', 'move', 'admins'], true)) {
             $tab = 'groups';
         }
 
@@ -35,6 +35,24 @@ class AdminController
              ORDER BY g.name, u.name"
         );
 
+        $admins = sort_by_name(Db::fetchAll(
+            "SELECT u.id, u.address_term, u.name, u.login, u.email, u.group_id,
+                    g.name AS group_name, g.is_active AS group_is_active
+             FROM users u LEFT JOIN groups g ON g.id = u.group_id
+             WHERE u.role = 'Администратор'"
+        ));
+        $promoteRoles = array_values(array_diff(ATTENDANCE_ROLES, ['Администратор']));
+        $rolePh = implode(',', array_fill(0, count($promoteRoles), '?'));
+        $promoteCandidates = sort_by_name(Db::fetchAll(
+            "SELECT u.id, u.address_term, u.name, u.role, u.login, u.email,
+                    u.group_id, g.name AS group_name
+             FROM users u JOIN groups g ON g.id = u.group_id
+             WHERE u.is_active = 1 AND u.is_approved = 1 AND g.is_active = 1
+               AND u.role IN ($rolePh)",
+            $promoteRoles
+        ));
+        $formGroups = Db::fetchAll('SELECT id, name, is_active FROM groups ORDER BY name');
+
         view('admin', [
             'title' => 'Администрирование',
             'tab' => $tab,
@@ -42,6 +60,9 @@ class AdminController
             'pending' => $pending,
             'moveGroups' => $moveGroups,
             'moveUsers' => $moveUsers,
+            'admins' => $admins,
+            'promoteCandidates' => $promoteCandidates,
+            'formGroups' => $formGroups,
             'currentGroupId' => current_group_id(),
         ]);
     }
@@ -168,5 +189,42 @@ class AdminController
         }
         set_flash($msg, $moved > 0 ? 'success' : 'warning');
         redirect(url('admin', ['tab' => 'move']));
+    }
+
+    /** Регистрация нового администратора (отдельная учётная запись). */
+    public function createAdmin(): void
+    {
+        $res = admin_register_user([
+            'address_term' => input('address_term', 'брат'),
+            'name' => input('name'),
+            'login' => input('login'),
+            'email' => input('email'),
+            'password' => (string)($_POST['password'] ?? ''),
+            'password_confirm' => (string)($_POST['password_confirm'] ?? ''),
+            'group_id' => (int)input('group_id', '0'),
+        ]);
+        if ($res['errors']) {
+            set_flash(implode('<br>', array_map('e', $res['errors'])), 'danger');
+            redirect(url('admin', ['tab' => 'admins']));
+        }
+        set_flash('Администратор зарегистрирован', 'success');
+        redirect(url('admin', ['tab' => 'admins']));
+    }
+
+    /** Назначение администратором активного участника одной из групп. */
+    public function promoteAdmin(): void
+    {
+        $id = (int)($_POST['user_id'] ?? 0);
+        $res = admin_promote_user($id);
+        if ($res['errors']) {
+            set_flash(implode('<br>', array_map('e', $res['errors'])), 'danger');
+            redirect(url('admin', ['tab' => 'admins']));
+        }
+        $user = Db::fetch('SELECT id, address_term, name FROM users WHERE id = ?', [$res['id']]);
+        set_flash(
+            'Участник назначен Администратором: ' . e($user ? full_name($user) : '#' . $res['id']),
+            'success'
+        );
+        redirect(url('admin', ['tab' => 'admins']));
     }
 }

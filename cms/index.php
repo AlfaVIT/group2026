@@ -69,6 +69,8 @@ $routes = [
     'admin_group_save' => ['AdminController', 'groupSave', ['manage_groups']],
     'admin_group_select' => ['AdminController', 'groupSelect', ['manage_groups']],
     'admin_user_move' => ['AdminController', 'userMove', ['manage_groups']],
+    'admin_create'    => ['AdminController', 'createAdmin', ['manage_groups']],
+    'admin_promote'   => ['AdminController', 'promoteAdmin', ['manage_groups']],
     'user_approve'    => ['UserController', 'approve', ['manage_users']],
     'register'        => ['AuthController', 'register', ['public']],
     'telegram'        => ['TelegramController', 'index', ['manage_settings', 'send_broadcast', 'manage_site']],
@@ -127,7 +129,7 @@ $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 // Действия, меняющие состояние, принимаем только POST: иначе GET-ссылка
 // (?p=logout, ?p=telegram_save, ?p=telegram_webhook) выполнит их без CSRF-метки.
 $postOnly = ['logout', 'telegram_save', 'telegram_webhook', 'follow_sync',
-    'admin_group_save', 'admin_group_select', 'admin_user_move', 'user_approve'];
+    'admin_group_save', 'admin_group_select', 'admin_user_move', 'admin_create', 'admin_promote', 'user_approve'];
 if (!$isPost && in_array($page, $postOnly, true)) {
     http_response_code(405);
     exit('Метод не поддерживается');
@@ -164,6 +166,7 @@ if ($roles === ['public']) {
 // Страницы, для которых не нужен выбор группы (платформа, вход, профиль, справка).
 $noGroupPages = [
     'admin', 'admin_group_edit', 'admin_group_save', 'admin_group_select', 'admin_user_move',
+    'admin_create', 'admin_promote',
     'user_approve', 'register', 'login', 'logout', 'forgot', 'reset', 'consent',
     'profile', 'profile_save', 'font_size_save', 'help', 'settings', 'settings_save',
     'telegram', 'telegram_save', 'telegram_webhook', 'telegram_send', 'backup_cron', 'meetings_cron',
@@ -212,6 +215,8 @@ if ($isPost) {
         'admin_group_save' => 'groupSave',
         'admin_group_select' => 'groupSelect',
         'admin_user_move' => 'userMove',
+        'admin_create' => 'createAdmin',
+        'admin_promote' => 'promoteAdmin',
         'user_approve' => 'approve',
         'meeting_delete' => 'delete',
         'place_delete' => 'delete',

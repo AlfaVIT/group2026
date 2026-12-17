@@ -380,6 +380,133 @@ check('Администратор без группы в участники не
 $meetingView = render('MeetingController', 'view', ['id' => (string)$m1]);
 check('на странице встречи Администратор-участник есть в списке явки', has($meetingView, 'АдминВГруппе'));
 
+echo "\nРегистрация администратора и назначение из участников\n";
+$g3 = group_create('Группа Админов');
+$candActive = addUser([
+    'name' => 'КандидатАктивный', 'role' => 'СестраБрат', 'group_id' => $g3,
+    'login' => 'cand_active', 'email' => 'cand_active@example.com',
+]);
+$candPending = addUser([
+    'name' => 'КандидатОжидает', 'role' => 'СестраБрат', 'group_id' => $g3,
+    'login' => 'cand_pending', 'email' => 'cand_pending@example.com', 'is_approved' => 0,
+]);
+$candInactive = addUser([
+    'name' => 'КандидатОтключён', 'role' => 'СестраБрат', 'group_id' => $g3,
+    'login' => 'cand_inactive', 'email' => 'cand_inactive@example.com', 'is_active' => 0,
+]);
+$candGuest = addUser([
+    'name' => 'КандидатГость', 'role' => 'Гость', 'group_id' => $g3,
+    'login' => 'cand_guest', 'email' => 'cand_guest@example.com',
+]);
+$candSenior = addUser([
+    'name' => 'КандидатСтарший', 'role' => 'Помощник', 'group_id' => $g3,
+    'login' => 'cand_senior', 'email' => 'cand_senior@example.com',
+]);
+group_assign_senior($g3, $candSenior);
+$inactiveGroup = group_create('Неактивная группа для назначения', false);
+$candInactiveGroup = addUser([
+    'name' => 'КандидатНеактГруппы', 'role' => 'СестраБрат', 'group_id' => $inactiveGroup,
+    'login' => 'cand_group_off', 'email' => 'cand_group_off@example.com',
+]);
+
+loginAs($admin);
+$adminsTab = render('AdminController', 'index', ['tab' => 'admins']);
+check('вкладка администраторов: форма регистрации', has($adminsTab, 'admin_create') && has($adminsTab, 'name="login"'));
+check('вкладка администраторов: назначение участника', has($adminsTab, 'admin_promote') && has($adminsTab, 'КандидатАктивный'));
+check('кандидат с неподтверждённой заявкой скрыт', !has($adminsTab, 'КандидатОжидает'));
+check('неактивный кандидат скрыт', !has($adminsTab, 'КандидатОтключён'));
+check('гость не предлагается к назначению', !has($adminsTab, 'КандидатГость'));
+check('участник неактивной группы скрыт', !has($adminsTab, 'КандидатНеактГруппы'));
+check('действующие администраторы показаны', has($adminsTab, 'Админ') && has($adminsTab, 'это вы'));
+
+$newAdm = admin_register_user([
+    'address_term' => 'брат', 'name' => 'НовыйАдминистратор', 'login' => 'NewAdmin',
+    'email' => 'NewAdmin@Example.com', 'password' => 'secret1', 'password_confirm' => 'secret1',
+    'group_id' => 0,
+]);
+eq('новый администратор создан без ошибок', [], $newAdm['errors']);
+$newAdmId = (int)$newAdm['id'];
+check('новый администратор создан', $newAdmId > 0);
+eq('роль нового администратора', 'Администратор', (string)Db::value('SELECT role FROM users WHERE id = ?', [$newAdmId]));
+eq('логин сохранён в нижнем регистре', 'newadmin', (string)Db::value('SELECT login FROM users WHERE id = ?', [$newAdmId]));
+eq('email сохранён в нижнем регистре', 'newadmin@example.com', (string)Db::value('SELECT email FROM users WHERE id = ?', [$newAdmId]));
+eq('новый администратор активен', 1, (int)Db::value('SELECT is_active FROM users WHERE id = ?', [$newAdmId]));
+eq('новый администратор подтверждён', 1, (int)Db::value('SELECT is_approved FROM users WHERE id = ?', [$newAdmId]));
+check('без группы — group_id пуст', Db::value('SELECT group_id FROM users WHERE id = ?', [$newAdmId]) === null);
+
+$dupLogin = admin_register_user([
+    'address_term' => 'брат', 'name' => 'Дубль', 'login' => 'NEWADMIN',
+    'password' => 'secret1', 'password_confirm' => 'secret1',
+]);
+check('дубль логина без учёта регистра отклонён', count($dupLogin['errors']) > 0);
+$dupEmail = admin_register_user([
+    'address_term' => 'брат', 'name' => 'Дубль', 'login' => 'other_admin',
+    'email' => 'newadmin@example.com', 'password' => 'secret1', 'password_confirm' => 'secret1',
+]);
+check('дубль email отклонён', count($dupEmail['errors']) > 0);
+$badPass = admin_register_user([
+    'address_term' => 'брат', 'name' => 'Короткий', 'login' => 'short_admin',
+    'password' => '123', 'password_confirm' => '123',
+]);
+check('короткий пароль администратора отклонён', count($badPass['errors']) > 0);
+$badGroup = admin_register_user([
+    'address_term' => 'брат', 'name' => 'Группа', 'login' => 'bad_group_admin',
+    'password' => 'secret1', 'password_confirm' => 'secret1', 'group_id' => 99999,
+]);
+check('несуществующая группа отклонена', count($badGroup['errors']) > 0);
+
+$newAdmInGroup = admin_register_user([
+    'address_term' => 'сестра', 'name' => 'АдминВНовойГруппе', 'login' => 'newgroupadmin',
+    'password' => 'secret1', 'password_confirm' => 'secret1', 'group_id' => $g3,
+]);
+eq('администратор с группой создан без ошибок', [], $newAdmInGroup['errors']);
+eq('группа нового администратора сохранена', $g3, (int)Db::value('SELECT group_id FROM users WHERE id = ?', [(int)$newAdmInGroup['id']]));
+
+loginAs(0);
+check('новый администратор входит по логину', Auth::attempt('newadmin', 'secret1'));
+check('новый администратор получает права Администратора', Auth::can('manage_groups') && Auth::can('manage_site'));
+check('администратор с группой входит', Auth::attempt('newgroupadmin', 'secret1'));
+loginAs((int)$newAdmInGroup['id']);
+eq('группа администратора становится текущей', $g3, current_group_id());
+$eligibleForNewAdmin = array_map('intval', array_column(attendance_eligible(), 'id'));
+check('новый администратор с группой участвует во встречах как участник', in_array((int)$newAdmInGroup['id'], $eligibleForNewAdmin, true));
+
+loginAs($admin);
+$promotePending = admin_promote_user($candPending);
+check('неподтверждённого участника назначить нельзя', count($promotePending['errors']) > 0);
+$promoteInactive = admin_promote_user($candInactive);
+check('неактивного участника назначить нельзя', count($promoteInactive['errors']) > 0);
+$promoteGuest = admin_promote_user($candGuest);
+check('гостя назначить нельзя', count($promoteGuest['errors']) > 0);
+$promoteInactiveGroup = admin_promote_user($candInactiveGroup);
+check('участника неактивной группы назначить нельзя', count($promoteInactiveGroup['errors']) > 0);
+$promoteAlready = admin_promote_user($admin);
+check('действующего администратора повторно не назначить', count($promoteAlready['errors']) > 0);
+$promoteMissing = admin_promote_user(999999);
+check('несуществующий участник отклонён', count($promoteMissing['errors']) > 0);
+
+$promoteActive = admin_promote_user($candActive);
+eq('активный участник назначен без ошибок', [], $promoteActive['errors']);
+eq('роль участника изменена на Администратор', 'Администратор', (string)Db::value('SELECT role FROM users WHERE id = ?', [$candActive]));
+eq('группа участника сохранена при назначении', $g3, (int)Db::value('SELECT group_id FROM users WHERE id = ?', [$candActive]));
+eq('логин участника сохранён', 'cand_active', (string)Db::value('SELECT login FROM users WHERE id = ?', [$candActive]));
+check('назначенный администратор входит со старым паролем', (function () use ($candActive) {
+    loginAs(0);
+    return Auth::attempt('cand_active', 'secret1');
+})());
+check('назначенный администратор получает права Администратора', Auth::can('manage_site'));
+
+loginAs($admin);
+$promoteSenior = admin_promote_user($candSenior);
+eq('Старший группы назначен без ошибок', [], $promoteSenior['errors']);
+eq('Старший группы стал Администратором', 'Администратор', (string)Db::value('SELECT role FROM users WHERE id = ?', [$candSenior]));
+check('группа без Старшего после назначения Старшего администратором',
+    Db::value('SELECT senior_user_id FROM groups WHERE id = ?', [$g3]) === null);
+
+$adminsAfter = render('AdminController', 'index', ['tab' => 'admins']);
+check('назначенные администраторы есть в списке', has($adminsAfter, 'КандидатАктивный') && has($adminsAfter, 'КандидатСтарший'));
+check('назначенные больше не предлагаются в кандидаты', !has($adminsAfter, 'value="' . $candActive . '"'));
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }
