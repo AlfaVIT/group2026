@@ -210,6 +210,19 @@ class UserController
         if (!in_array($role, ROLES, true)) {
             $errors[] = 'Некорректная роль';
         }
+        if ($id > 0 && $id === (int)Auth::id() && !$isActive) {
+            $errors[] = 'Нельзя отключить собственную учётную запись';
+        }
+        if ($target && ($target['role'] ?? '') === 'Администратор' && !empty($target['is_active'])
+            && ($role !== 'Администратор' || !$isActive)) {
+            $otherAdmins = (int)(Db::value(
+                "SELECT COUNT(*) FROM users WHERE role = 'Администратор' AND is_active = 1 AND is_approved = 1 AND id != ?",
+                [$id]
+            ) ?? 0);
+            if ($otherAdmins === 0) {
+                $errors[] = 'Должен остаться хотя бы один активный Администратор';
+            }
+        }
         if (!$isAdminActor && $target && (int)$target['id'] === $groupSeniorId && !$isActive) {
             $errors[] = 'Нельзя отключить Старшего группы';
         }
@@ -363,7 +376,7 @@ class UserController
             set_flash('Регистрация уже подтверждена', 'info');
         } else {
             Db::update('users', ['is_approved' => 1], ['id' => $id]);
-            set_flash('Регистрация подтверждена: ' . full_name($user) . ' может войти', 'success');
+            set_flash('Регистрация подтверждена: ' . e(full_name($user)) . ' может войти', 'success');
         }
         if (input('back') === 'admin') {
             redirect(url('admin', ['tab' => 'pending']));

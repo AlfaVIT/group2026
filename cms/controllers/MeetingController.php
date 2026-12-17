@@ -381,8 +381,8 @@ class MeetingController
                     array_merge([$gid], $guestIds)
                 ), 'id')
             ));
-            foreach ($guestIds as $gid) {
-                if (!isset($validIds[$gid])) {
+            foreach ($guestIds as $guestId) {
+                if (!isset($validIds[$guestId])) {
                     $errors[] = 'Указан некорректный гость';
                     break;
                 }

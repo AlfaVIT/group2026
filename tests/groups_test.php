@@ -512,6 +512,152 @@ $adminsAfter = render('AdminController', 'index', ['tab' => 'admins']);
 check('назначенные администраторы есть в списке', has($adminsAfter, 'КандидатАктивный') && has($adminsAfter, 'КандидатСтарший'));
 check('назначенные больше не предлагаются в кандидаты', !has($adminsAfter, 'value="' . $candActive . '"'));
 
+echo "\nРегрессии: явка, вечерня, Telegram, гости и безопасность\n";
+$g4 = group_create('Группа Регрессий');
+$u4 = addUser([
+    'name' => 'УчастникРегрессий', 'role' => 'СестраБрат', 'group_id' => $g4,
+    'login' => 'regress_u4', 'email' => 'regress_u4@example.com',
+]);
+$guest4 = addUser([
+    'name' => 'ГостьРегрессий', 'role' => 'Гость', 'group_id' => $g4,
+    'login' => 'regress_guest', 'email' => 'regress_guest@example.com',
+]);
+$p4 = Db::insert('places', ['title' => 'Место_Регрессий', 'group_id' => $g4]);
+$m4 = Db::insert('meetings', [
+    'date' => '2027-01-15T19:00', 'topic' => 'Встреча_Регрессий', 'place_id' => $p4, 'group_id' => $g4,
+]);
+Db::insert('attendance', ['meeting_id' => $m4, 'user_id' => $u4, 'status' => 'present']);
+
+loginAs($u4);
+eq('present_count учитывает группу и встречу', 1, present_count($m4));
+$vespersPresent = new ReflectionMethod('VespersController', 'presentUsers');
+$vespersPresent->setAccessible(true);
+$vespersIds = array_map('intval', array_column($vespersPresent->invoke(new VespersController(), $m4), 'id'));
+check('вечерня находит очного участника своей группы', in_array($u4, $vespersIds, true));
+$tgPresent = new ReflectionMethod('TelegramController', 'presentUsers');
+$tgPresent->setAccessible(true);
+$tgIds = array_map('intval', array_column($tgPresent->invoke(new TelegramController(), $m4), 'id'));
+check('рассылка находит очного участника своей группы', in_array($u4, $tgIds, true));
+
+$runChildPhp = static function (string $name, string $code) use ($tmpDir): array {
+    $path = $tmpDir . '/' . $name;
+    file_put_contents($path, $code);
+    $proc = proc_open(
+        [PHP_BINARY, $path],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes
+    );
+    if (!is_resource($proc)) {
+        return [1, '', 'proc_open failed'];
+    }
+    $out = (string)stream_get_contents($pipes[1]);
+    $err = (string)stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $exit = proc_close($proc);
+    return [$exit, $out, $err];
+};
+$bootstrap = 'putenv(' . var_export('CMS_DB_PATH=' . $tmpDir . '/cms.sqlite', true) . ");\n"
+    . 'putenv(' . var_export('CMS_CRYPTO_KEY_FILE=' . $tmpDir . '/keys/master.key', true) . ");\n"
+    . "putenv('CMS_CRYPTO=0');\n"
+    . 'require ' . var_export(dirname(__DIR__) . '/cms/app/init.php', true) . ";\n";
+
+// Встреча с гостем должна сохраняться с group_id своей группы, а не гостя.
+$meetingScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . ', \'admin_group\' => ' . (int)$g4 . "];\n"
+    . "Auth::reset();\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export([
+        'id' => '0', 'place_id' => (string)$p4, 'date' => '2027-01-16T19:00', 'date_end' => '',
+        'topic' => 'ВстречаСГостемРегрессия', 'tag' => '', 'meeting_type' => '',
+        'stream_url' => '', 'senior_user_id' => '', 'kind' => 'meeting', 'parent_id' => '0',
+        'guests' => [(string)$guest4],
+    ], true) . ";\n"
+    . "(new MeetingController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('meeting_guest.php', $meetingScript);
+check('встреча с гостем сохраняется без ошибок', $exitCode === 0 && trim($err) === '', $out . $err);
+$meetingGuest = Db::fetch("SELECT * FROM meetings WHERE topic = 'ВстречаСГостемРегрессия'");
+check('встреча с гостем создана', (bool)$meetingGuest);
+$guestMeetingId = $meetingGuest ? (int)$meetingGuest['id'] : 0;
+eq('встреча с гостем в своей группе', $g4, $meetingGuest ? (int)$meetingGuest['group_id'] : -1);
+check('место встречи с гостем сохранено', $meetingGuest && (int)$meetingGuest['place_id'] === $p4);
+if ($guestMeetingId > 0) {
+    Db::delete('meetings', ['id' => $guestMeetingId]);
+}
+
+// Имя в flash при подтверждении заявки должно экранироваться.
+$xssUser = addUser([
+    'name' => '<script>alert(1)</script>', 'role' => 'СестраБрат', 'group_id' => $g4,
+    'login' => 'xss_pending', 'email' => 'xss_pending@example.com', 'is_approved' => 0,
+]);
+$approveScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export(['id' => $xssUser, 'back' => 'settings'], true) . ";\n"
+    . "(new UserController())->approve();\n";
+[$exitCode, $out, $err] = $runChildPhp('approve_xss.php', $approveScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('flash подтверждения не содержит сырой script', $flashMessage !== '' && !has($flashMessage, '<script>'));
+check('имя в flash экранировано', has($flashMessage, '&lt;script&gt;'));
+
+// Нельзя отключить себя.
+$adminRow = Db::fetch('SELECT * FROM users WHERE id = ?', [$admin]);
+$adminPost = static function (array $changes) use ($adminRow, $admin): array {
+    return array_merge([
+        'id' => $admin,
+        'address_term' => $adminRow['address_term'],
+        'name' => $adminRow['name'],
+        'phone' => (string)$adminRow['phone'],
+        'birthday_day' => '', 'birthday_month' => '', 'birthday_year' => '', 'birthday_no_year' => '',
+        'telegram' => (string)$adminRow['telegram'],
+        'role' => $adminRow['role'],
+        'login' => (string)$adminRow['login'],
+        'email' => (string)$adminRow['email'],
+        'group_id' => '0',
+        'password' => '', 'password_confirm' => '',
+    ], $changes);
+};
+$selfDisableScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export($adminPost([]), true) . ";\n"
+    . "(new UserController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('self_disable.php', $selfDisableScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('нельзя отключить собственную учётную запись', has($flashMessage, 'Нельзя отключить собственную'));
+eq('своя учётная запись осталась активной', 1, (int)Db::value('SELECT is_active FROM users WHERE id = ?', [$admin]));
+
+// Нельзя разжаловать последнего активного администратора.
+$otherActiveAdmins = array_map('intval', array_column(Db::fetchAll(
+    "SELECT id FROM users WHERE role = 'Администратор' AND is_active = 1 AND id != ?",
+    [$admin]
+), 'id'));
+Db::q("UPDATE users SET is_active = 0 WHERE role = 'Администратор' AND id != ?", [$admin]);
+$lastAdminScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export($adminPost([
+        'role' => 'СестраБрат', 'group_id' => (string)$g4, 'is_active' => '1',
+    ]), true) . ";\n"
+    . "(new UserController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('last_admin.php', $lastAdminScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('нельзя разжаловать последнего администратора', has($flashMessage, 'Должен остаться хотя бы один активный Администратор'));
+eq('роль администратора не изменилась', 'Администратор', (string)Db::value('SELECT role FROM users WHERE id = ?', [$admin]));
+if ($otherActiveAdmins) {
+    $ph = implode(',', array_fill(0, count($otherActiveAdmins), '?'));
+    Db::q("UPDATE users SET is_active = 1 WHERE id IN ($ph)", $otherActiveAdmins);
+}
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }

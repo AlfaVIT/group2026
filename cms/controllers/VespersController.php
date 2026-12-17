@@ -124,13 +124,14 @@ class VespersController
     private function presentUsers(int $meetingId): array
     {
         $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
-        $params = array_merge(ATTENDANCE_ROLES, [$meetingId]);
+        $params = ATTENDANCE_ROLES;
         $groupSql = '';
         $gid = current_group_id();
         if ($gid > 0) {
             $groupSql = ' AND u.group_id = ?';
             $params[] = $gid;
         }
+        $params[] = $meetingId;
         return sort_by_name(Db::fetchAll(
             "SELECT u.id, u.address_term, u.name, u.avatar FROM users u
              WHERE u.is_active = 1 AND u.is_approved = 1 AND u.role IN ($ph)$groupSql

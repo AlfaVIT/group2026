@@ -1328,12 +1328,13 @@ function present_count(int $meetingId): int
 {
     $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
     $gid = current_group_id();
-    $params = array_merge(ATTENDANCE_ROLES, [$meetingId]);
+    $params = ATTENDANCE_ROLES;
     $groupSql = '';
     if ($gid > 0) {
         $groupSql = ' AND users.group_id = ?';
         $params[] = $gid;
     }
+    $params[] = $meetingId;
     return (int)(Db::value(
         "SELECT COUNT(*) FROM users
          WHERE role IN ($ph)$groupSql
