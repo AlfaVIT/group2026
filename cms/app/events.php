@@ -233,16 +233,30 @@ function meeting_label(array $meeting): string
 
 function meeting_has_children(int $id): bool
 {
-    return (int)(Db::value('SELECT COUNT(*) FROM meetings WHERE parent_id = ?', [$id]) ?? 0) > 0;
+    $gid = current_group_id();
+    $params = [$id];
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND group_id = ?';
+        $params[] = $gid;
+    }
+    return (int)(Db::value("SELECT COUNT(*) FROM meetings WHERE parent_id = ?$groupSql", $params) ?? 0) > 0;
 }
 
 /** Прямые дочерние события (для списка на странице события). */
 function meeting_children(int $id): array
 {
+    $gid = current_group_id();
+    $params = [$id];
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND group_id = ?';
+        $params[] = $gid;
+    }
     return Db::fetchAll(
-        'SELECT id, kind, date, topic, meeting_type, tag, parent_id
-         FROM meetings WHERE parent_id = ? ORDER BY date ASC, id ASC',
-        [$id]
+        "SELECT id, kind, date, topic, meeting_type, tag, parent_id
+         FROM meetings WHERE parent_id = ?$groupSql ORDER BY date ASC, id ASC",
+        $params
     );
 }
 
@@ -313,9 +327,17 @@ function meeting_parent_covers(array $parent, array $child): bool
  */
 function meeting_container_options(?int $excludeId = null, ?array $current = null, ?int $keepId = null): array
 {
+    $gid = current_group_id();
+    $params = [];
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND group_id = ?';
+        $params[] = $gid;
+    }
     $rows = Db::fetchAll(
         "SELECT id, kind, date, date_end, topic, meeting_type, parent_id
-         FROM meetings WHERE kind IN ('trip', 'event') ORDER BY date ASC, id ASC"
+         FROM meetings WHERE kind IN ('trip', 'event')$groupSql ORDER BY date ASC, id ASC",
+        $params
     );
     $byId = [];
     foreach ($rows as $row) {
@@ -366,8 +388,9 @@ function meeting_parent_error(?int $id, int $parentId): ?string
     if ($parentId <= 0) {
         return null;
     }
-    $parent = Db::fetch('SELECT id, kind FROM meetings WHERE id = ?', [$parentId]);
-    if (!$parent) {
+    $parent = Db::fetch('SELECT id, kind, group_id FROM meetings WHERE id = ?', [$parentId]);
+    $gid = current_group_id();
+    if (!$parent || ($gid > 0 && (int)$parent['group_id'] !== $gid)) {
         return 'Родительское событие не найдено';
     }
     if (!meeting_can_have_children(meeting_kind($parent))) {

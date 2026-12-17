@@ -4,19 +4,33 @@ class SettingsController
 {
     public function index(): void
     {
+        $gid = current_group_id();
         $canManage = Auth::can('manage_settings');
+        $canSite = Auth::can('manage_site');
         $canAutoMeetings = Auth::can('manage_auto_meetings');
         $canViewStats = Auth::can('view_stats');
-        $tabs = $canManage ? ['general', 'users', 'places', 'meetings', 'maintenance'] : ['places'];
-        if (!$canManage && $canAutoMeetings) {
-            $tabs[] = 'maintenance';
+        $tabs = [];
+        if ($canManage || $canSite) {
+            $tabs['general'] = 'Общее';
         }
-        if ($canViewStats) {
-            $tabs[] = 'stats';
+        if ($gid > 0 && $canManage) {
+            $tabs['users'] = 'Пользователи';
         }
-        $tab = get_str('tab', $tabs[0]);
-        if (!in_array($tab, $tabs, true)) {
-            $tab = $tabs[0];
+        if ($gid > 0) {
+            $tabs['places'] = 'Места встреч';
+        }
+        if ($gid > 0 && $canManage) {
+            $tabs['meetings'] = 'Встречи';
+        }
+        if ($canManage || $canAutoMeetings || $canSite) {
+            $tabs['maintenance'] = 'Обслуживание';
+        }
+        if ($gid > 0 && $canViewStats) {
+            $tabs['stats'] = 'Статистика';
+        }
+        $tab = get_str('tab', array_key_first($tabs) ?: 'general');
+        if (!in_array($tab, array_keys($tabs), true)) {
+            $tab = array_key_first($tabs) ?: 'general';
         }
 
         // --- Фильтры вкладок ---
@@ -30,7 +44,7 @@ class SettingsController
         }
         // по умолчанию показываем активных участников
         $filterActive = get_str('u_active', '1');
-        if (!in_array($filterActive, ['1', '0', 'all'], true)) {
+        if (!in_array($filterActive, ['1', '0', 'pending', 'all'], true)) {
             $filterActive = '1';
         }
 
@@ -53,8 +67,8 @@ class SettingsController
         }
         $filterTag = get_str('mt_tag', '');
 
-        $userWhere = [];
-        $userParams = [];
+        $userWhere = ['group_id = ?'];
+        $userParams = [$gid];
         if ($filterRole !== 'all') {
             $userWhere[] = 'role = ?';
             $userParams[] = $filterRole;
@@ -63,24 +77,29 @@ class SettingsController
             $userWhere[] = 'address_term = ?';
             $userParams[] = $filterTerm;
         }
-        if ($filterActive !== 'all') {
-            $userWhere[] = 'is_active = ?';
-            $userParams[] = (int)$filterActive;
+        if (!$canSite) {
+            $userWhere[] = "role != 'Администратор'";
+        }
+        if ($filterActive === 'pending') {
+            $userWhere[] = 'is_approved = 0';
+        } elseif ($filterActive === '1') {
+            $userWhere[] = 'is_active = 1 AND is_approved = 1';
+        } elseif ($filterActive === '0') {
+            $userWhere[] = 'is_active = 0';
         }
 
-        // список пользователей содержит учётные данные — только администратору
-        $users = $canManage
+        // список пользователей содержит учётные данные — только с правом управления группой
+        $users = ($canManage && $gid > 0)
             ? self::sortUsersByRole(Db::fetchAll(
-                'SELECT id, address_term, name, role, is_active, phone, hide_phone,
+                'SELECT id, address_term, name, role, is_active, is_approved, phone, hide_phone,
                         birthday, email, telegram, telegram_chat_id, avatar, login
-                 FROM users'
-                . ($userWhere ? ' WHERE ' . implode(' AND ', $userWhere) : ''),
+                 FROM users WHERE ' . implode(' AND ', $userWhere),
                 $userParams
             ))
             : [];
 
-        $placeWhere = [];
-        $placeParams = [];
+        $placeWhere = ['p.group_id = ?'];
+        $placeParams = [$gid];
         if ($filterOwner === 'none') {
             $placeWhere[] = 'p.owner_id IS NULL';
         } elseif ($filterOwner === 'yes') {
@@ -103,20 +122,23 @@ class SettingsController
             . ' ORDER BY p.title',
             $placeParams
         );
-        $placeOwners = sort_by_name(Db::fetchAll('SELECT id, address_term, name FROM users'));
+        $placeOwners = sort_by_name(Db::fetchAll(
+            'SELECT id, address_term, name FROM users WHERE group_id = ?',
+            [$gid]
+        ));
 
         $meetingTags = array_column(
-            Db::fetchAll("SELECT DISTINCT tag FROM meetings WHERE tag != '' ORDER BY tag"),
+            Db::fetchAll("SELECT DISTINCT tag FROM meetings WHERE tag != '' AND group_id = ? ORDER BY tag", [$gid]),
             'tag'
         );
         $meetingYears = array_values(array_unique(array_merge(
-            array_column(Db::fetchAll('SELECT DISTINCT substr(date, 1, 4) AS y FROM meetings'), 'y'),
+            array_column(Db::fetchAll('SELECT DISTINCT substr(date, 1, 4) AS y FROM meetings WHERE group_id = ?', [$gid]), 'y'),
             [date('Y')]
         )));
         sort($meetingYears);
 
-        $meetingWhere = [];
-        $meetingParams = [];
+        $meetingWhere = ['m.group_id = ?'];
+        $meetingParams = [$gid];
         if ($filterMonth !== 'all') {
             $month = str_pad($filterMonth, 2, '0', STR_PAD_LEFT);
             $monthFirst = $filterYear . '-' . $month . '-01';
@@ -149,18 +171,23 @@ class SettingsController
         $stats = $tab === 'stats' ? $this->statsData() : [];
 
         // вкладка «Обслуживание»: состояние бекапов, токен запуска и уведомления
-        $backup = $canManage ? backup_status() : [];
-        $cronUrl = $canManage ? url('backup_cron', ['token' => Setting::cronToken()]) : '';
+        $backup = $canSite ? backup_status() : [];
+        $cronUrl = $canSite ? url('backup_cron', ['token' => Setting::cronToken()]) : '';
         $cronCommand = 'php ' . BASE_PATH . '/cron/backup.php';
-        $autoMeetings = $canAutoMeetings ? auto_meetings_settings() : [];
-        $meetingsCronUrl = $canAutoMeetings ? url('meetings_cron', ['token' => Setting::cronToken()]) : '';
+        $autoMeetings = ($canAutoMeetings && $gid > 0) ? auto_meetings_settings($gid) : [];
+        $meetingsCronUrl = ($canAutoMeetings && $gid > 0) ? url('meetings_cron', ['token' => Setting::cronToken()]) : '';
         $meetingsCronCommand = 'php ' . BASE_PATH . '/cron/meetings.php';
+        $currentGroup = $gid > 0 ? current_group() : null;
 
         view('settings', array_merge([
             'title' => 'Настройки',
             'tab' => $tab,
             'canManage' => $canManage,
+            'canSite' => $canSite,
             'canViewStats' => $canViewStats,
+            'currentGroup' => $currentGroup,
+            'groupSeniorId' => (int)($currentGroup['senior_user_id'] ?? 0),
+            'joinUrl' => $currentGroup ? group_join_url($currentGroup) : '',
             'users' => $users,
             'places' => $places,
             'meetings' => $meetings,
@@ -181,8 +208,8 @@ class SettingsController
             'theme' => Setting::theme(),
             'mailFrom' => mail_from(),
             'adminEmail' => Setting::adminEmail(),
-            'streamUrl' => Setting::streamUrl(),
-            'financeEnabled' => Setting::financeEnabled(),
+            'streamUrl' => Setting::streamUrl($gid),
+            'financeEnabled' => Setting::financeEnabled($gid),
             'backup' => $backup,
             'cronUrl' => $cronUrl,
             'cronCommand' => $cronCommand,
@@ -190,7 +217,7 @@ class SettingsController
             'autoMeetings' => $autoMeetings,
             'meetingsCronUrl' => $meetingsCronUrl,
             'meetingsCronCommand' => $meetingsCronCommand,
-            'crypto' => ($canManage && $tab === 'maintenance') ? crypto_status() : [],
+            'crypto' => ($canSite && $tab === 'maintenance') ? crypto_status() : [],
             'notifyBruteforce' => (string)Setting::get('notify_bruteforce', '1') === '1',
             'notifyAdminLogin' => (string)Setting::get('notify_admin_login', '1') === '1',
             'smtp' => [
@@ -214,7 +241,7 @@ class SettingsController
     /** Сортировка списка сотрудников: сначала по роли, внутри — по имени. */
     private static function sortUsersByRole(array $users): array
     {
-        $order = ['Старший' => 0, 'Помощник' => 1, 'Казначей' => 2];
+        $order = ['Администратор' => -1, 'Старший' => 0, 'Помощник' => 1, 'Казначей' => 2];
         usort($users, static function (array $a, array $b) use ($order): int {
             $ra = $order[(string)($a['role'] ?? '')] ?? 3;
             $rb = $order[(string)($b['role'] ?? '')] ?? 3;
@@ -239,18 +266,24 @@ class SettingsController
         }
         $dir = get_str('dir', 'asc') === 'desc' ? 'desc' : 'asc';
 
+        $gid = current_group_id();
         $visits = Db::fetchAll(
             'SELECT v.*, u.address_term, u.name
              FROM visits v
              JOIN users u ON u.id = v.user_id
+             WHERE u.group_id = ?
              ORDER BY v.id DESC
-             LIMIT 50'
+             LIMIT 50',
+            [$gid]
         );
 
         $byUser = [];
         foreach (Db::fetchAll(
-            "SELECT user_id, substr(created_at, 1, 7) AS ym, COUNT(*) AS cnt, MAX(created_at) AS last_at
-             FROM visits GROUP BY user_id, substr(created_at, 1, 7)"
+            "SELECT v.user_id, substr(v.created_at, 1, 7) AS ym, COUNT(*) AS cnt, MAX(v.created_at) AS last_at
+             FROM visits v JOIN users u ON u.id = v.user_id
+             WHERE u.group_id = ?
+             GROUP BY v.user_id, substr(v.created_at, 1, 7)",
+            [$gid]
         ) as $row) {
             $uid = (int)$row['user_id'];
             $ym = (string)$row['ym'];
@@ -267,7 +300,7 @@ class SettingsController
 
         // только те, у кого есть входы
         $users = array_values(array_filter(
-            Db::fetchAll('SELECT id, address_term, name, role, is_active FROM users'),
+            Db::fetchAll('SELECT id, address_term, name, role, is_active FROM users WHERE group_id = ?', [$gid]),
             static fn(array $u): bool => isset($byUser[(int)$u['id']])
         ));
         usort($users, function (array $a, array $b) use ($sort, $dir, $byUser): int {
@@ -345,10 +378,11 @@ class SettingsController
     public function save(): void
     {
         $section = input('section', 'general');
+        $gid = current_group_id();
 
         // Право manage_auto_meetings открывает только блок автосоздания встреч;
-        // остальные разделы настроек по-прежнему требуют manage_settings.
-        if (!Auth::can('manage_settings') && $section !== 'maintenance') {
+        // платформенные разделы — только Администратор (manage_site).
+        if (!Auth::can('manage_settings') && !Auth::can('manage_site') && $section !== 'maintenance') {
             http_response_code(403);
             exit('Недостаточно прав');
         }
@@ -356,16 +390,16 @@ class SettingsController
         if ($section === 'maintenance') {
             $action = input('action', 'save');
             if ($action === 'save_auto_meetings' || $action === 'run_auto_meetings') {
-                if (!Auth::can('manage_auto_meetings')) {
-                    http_response_code(403);
-                    exit('Недостаточно прав');
+                if (!Auth::can('manage_auto_meetings') || $gid <= 0) {
+                    http_response_code(Auth::can('manage_auto_meetings') ? 400 : 403);
+                    exit(Auth::can('manage_auto_meetings') ? 'Группа не выбрана' : 'Недостаточно прав');
                 }
                 if ($action === 'save_auto_meetings') {
-                    $this->saveAutoMeetings();
+                    $this->saveAutoMeetings($gid);
                 } else {
-                    $this->runAutoMeetings();
+                    $this->runAutoMeetings($gid);
                 }
-            } elseif (Auth::can('manage_settings')) {
+            } elseif (Auth::can('manage_site')) {
                 $this->saveMaintenance();
             } else {
                 http_response_code(403);
@@ -375,10 +409,6 @@ class SettingsController
         }
 
         if ($section === 'general') {
-            $siteName = input('site_name');
-            $theme = input('theme');
-            $mailFrom = mb_strtolower(trim(input('mail_from')));
-            $adminEmail = mb_strtolower(trim(input('admin_email')));
             $streamUrl = trim(input('stream_url'));
             // алгоритм подсчёта участников: 1 — все отсутствуют (по умолчанию), 2 — все присутствуют
             $countMode = input('participants_count_mode', 'present');
@@ -387,42 +417,60 @@ class SettingsController
             }
             // невыбранный чекбокс браузер не отправляет — это и есть «выключено»
             $financeEnabled = input('finance_enabled') === '1';
-            if (mb_strlen($siteName) < 2) {
-                set_flash('Укажите название сайта', 'danger');
-                redirect(url('settings'));
-            }
-            if (!in_array($theme, theme_list(), true)) {
-                $theme = DEFAULT_THEME;
-            }
-            if (!filter_var($mailFrom, FILTER_VALIDATE_EMAIL)) {
-                set_flash('Укажите корректный email отправителя', 'danger');
-                redirect(url('settings'));
-            }
-            // пустое значение допустимо: уведомления просто не будут отправляться
-            if ($adminEmail !== '' && !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
-                set_flash('Укажите корректный email администратора', 'danger');
-                redirect(url('settings'));
-            }
             if ($streamUrl !== '' && (!filter_var($streamUrl, FILTER_VALIDATE_URL)
                     || !preg_match('#^https?://#i', $streamUrl))) {
                 set_flash('Ссылка на трансляцию должна начинаться с http:// или https://', 'danger');
                 redirect(url('settings'));
             }
-            Setting::set('site_name', $siteName);
-            Setting::set('theme', $theme);
-            Setting::set('mail_from', $mailFrom);
-            Setting::set('admin_email', $adminEmail);
-            Setting::set('stream_url', $streamUrl);
-            Setting::set('participants_count_mode', $countMode);
-            Setting::set('finance_enabled', $financeEnabled ? '1' : '0');
+            if ($gid > 0) {
+                group_setting_set($gid, 'stream_url', $streamUrl);
+                group_setting_set($gid, 'participants_count_mode', $countMode);
+                group_setting_set($gid, 'finance_enabled', $financeEnabled ? '1' : '0');
+                // регистрация по ссылке: открыта/закрыта и перегенерация кода
+                if (Auth::can('manage_settings')) {
+                    $regOpen = isset($_POST['registration_open']) && input('registration_open') === '1' ? 1 : 0;
+                    $groupData = ['registration_open' => $regOpen];
+                    if (input('regenerate_join') === '1') {
+                        $groupData['join_code'] = group_new_join_code();
+                    }
+                    Db::update('groups', $groupData, ['id' => $gid]);
+                }
+            }
+
+            if (Auth::can('manage_site')) {
+                $siteName = input('site_name');
+                $theme = input('theme');
+                $mailFrom = mb_strtolower(trim(input('mail_from')));
+                $adminEmail = mb_strtolower(trim(input('admin_email')));
+                if (mb_strlen($siteName) < 2) {
+                    set_flash('Укажите название сайта', 'danger');
+                    redirect(url('settings'));
+                }
+                if (!in_array($theme, theme_list(), true)) {
+                    $theme = DEFAULT_THEME;
+                }
+                if (!filter_var($mailFrom, FILTER_VALIDATE_EMAIL)) {
+                    set_flash('Укажите корректный email отправителя', 'danger');
+                    redirect(url('settings'));
+                }
+                // пустое значение допустимо: уведомления просто не будут отправляться
+                if ($adminEmail !== '' && !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+                    set_flash('Укажите корректный email администратора', 'danger');
+                    redirect(url('settings'));
+                }
+                Setting::set('site_name', $siteName);
+                Setting::set('theme', $theme);
+                Setting::set('mail_from', $mailFrom);
+                Setting::set('admin_email', $adminEmail);
+            }
             set_flash('Настройки сохранены');
         }
 
         redirect(url('settings', ['tab' => $section]));
     }
 
-    /** Настройки автосоздания встреч (Старшие и Помощники). */
-    private function saveAutoMeetings(): void
+    /** Настройки автосоздания встреч группы (Старшие и Помощники). */
+    private function saveAutoMeetings(int $gid): void
     {
         $checked = array_map('intval', (array)post('meetings_auto_days', []));
         $times = (array)post('meetings_auto_time', []);
@@ -439,15 +487,15 @@ class SettingsController
         }
         ksort($schedule);
 
-        Setting::set('meetings_auto_enabled', input('meetings_auto_enabled') === '1' ? '1' : '0');
-        Setting::set('meetings_auto_schedule', json_encode($schedule));
+        group_setting_set($gid, 'meetings_auto_enabled', input('meetings_auto_enabled') === '1' ? '1' : '0');
+        group_setting_set($gid, 'meetings_auto_schedule', json_encode($schedule));
         set_flash('Настройки автосоздания встреч сохранены');
     }
 
-    /** Ручной запуск автосоздания встреч по текущим настройкам. */
-    private function runAutoMeetings(): void
+    /** Ручной запуск автосоздания встреч по текущим настройкам группы. */
+    private function runAutoMeetings(int $gid): void
     {
-        $res = auto_meetings_run();
+        $res = auto_meetings_run(false, null, null, $gid);
         $dates = array_map(
             static fn(string $ymd): string => date('d.m', strtotime($ymd)),
             (array)($res['created'] ?? [])

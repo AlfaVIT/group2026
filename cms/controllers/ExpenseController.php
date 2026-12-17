@@ -8,7 +8,10 @@ class ExpenseController
         $amount = (float)str_replace([',', ' '], ['.', ''], input('amount'));
         $description = input('description');
 
-        $meeting = Db::fetch('SELECT id, meeting_type FROM meetings WHERE id = ?', [$meetingId]);
+        $meeting = Db::fetch(
+            'SELECT id, meeting_type FROM meetings WHERE id = ? AND group_id = ?',
+            [$meetingId, current_group_id()]
+        );
         if (!$meeting) {
             http_response_code(404);
             exit('Встреча не найдена');
@@ -36,7 +39,11 @@ class ExpenseController
     public function delete(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        $expense = Db::fetch('SELECT * FROM expenses WHERE id = ?', [$id]);
+        $expense = Db::fetch(
+            'SELECT e.* FROM expenses e JOIN meetings m ON m.id = e.meeting_id
+             WHERE e.id = ? AND m.group_id = ?',
+            [$id, current_group_id()]
+        );
         if (!$expense) {
             http_response_code(404);
             exit('Расход не найден');

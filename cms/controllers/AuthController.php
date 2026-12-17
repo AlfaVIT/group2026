@@ -22,13 +22,66 @@ class AuthController
             }
             // неудачная попытка: журнал и системные уведомления (если включены)
             security_on_login_failure($email);
-            if ($user && !Db::value('SELECT is_active FROM users WHERE id = ?', [$user['id']])) {
-                $error = 'Аккаунт отключён. Обратитесь к Старшему.';
-            }
+            $error = Auth::lastError() !== '' ? Auth::lastError() : 'Неверный логин или пароль';
             view('login', ['title' => 'Вход', 'error' => $error], false);
             return;
         }
         view('login', ['title' => 'Вход', 'error' => null], false);
+    }
+
+    /** Регистрация участника по ссылке-приглашению группы (?p=register&code=...). */
+    public function register(): void
+    {
+        $this->ensure_valid_session();
+        $code = trim((string)($_POST['code'] ?? get_str('code')));
+        $group = $code !== '' ? Db::fetch('SELECT * FROM groups WHERE join_code = ?', [$code]) : null;
+        $available = $group && (int)$group['is_active'] === 1 && (int)$group['registration_open'] === 1;
+        $data = ['address_term' => 'брат', 'name' => '', 'email' => '', 'phone' => ''];
+        $errors = [];
+        if (!$available) {
+            view('register', [
+                'title' => 'Регистрация',
+                'group' => $group,
+                'available' => false,
+                'code' => $code,
+                'data' => $data,
+                'errors' => [],
+            ], false);
+            return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $result = group_register_user($group, [
+                'address_term' => $_POST['address_term'] ?? 'брат',
+                'name' => $_POST['name'] ?? '',
+                'email' => $_POST['email'] ?? '',
+                'phone' => $_POST['phone'] ?? '',
+                'password' => $_POST['password'] ?? '',
+                'password_confirm' => $_POST['password_confirm'] ?? '',
+                'consent' => isset($_POST['consent']) && $_POST['consent'] === '1',
+            ]);
+            $data = [
+                'address_term' => input('address_term', 'брат'),
+                'name' => trim(input('name')),
+                'email' => mb_strtolower(trim(input('email'))),
+                'phone' => trim(input('phone')),
+            ];
+            $errors = $result['errors'];
+            if (!$errors) {
+                set_flash(
+                    'Заявка на регистрацию отправлена. Старший группы должен подтвердить её — после этого вы сможете войти.',
+                    'info'
+                );
+                redirect(url('login'));
+            }
+        }
+        view('register', [
+            'title' => 'Регистрация — ' . $group['name'],
+            'group' => $group,
+            'available' => true,
+            'code' => $code,
+            'data' => $data,
+            'errors' => $errors,
+        ], false);
     }
 
     public function logout(): void
@@ -46,6 +99,9 @@ class AuthController
      */
     private function ensure_valid_session(): void
     {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
         if (!preg_match('/^[a-f0-9]+$/', session_id())) {
             session_regenerate_id(true);
             $_SESSION['csrf'] = bin2hex(random_bytes(16));

@@ -5,7 +5,8 @@ class PlaceController
     public function edit(): void
     {
         $id = (int)($_GET['id'] ?? 0);
-        $place = $id ? Db::fetch('SELECT * FROM places WHERE id = ?', [$id]) : null;
+        $gid = current_group_id();
+        $place = $id ? Db::fetch('SELECT * FROM places WHERE id = ? AND group_id = ?', [$id, $gid]) : null;
         if ($id && !$place) {
             http_response_code(404);
             view('errors/404', ['title' => 'Место не найдено']);
@@ -75,11 +76,12 @@ class PlaceController
             redirect(url('place_edit', ['id' => $id ?: null]));
         }
 
-        if ($id && !Db::fetch('SELECT id FROM places WHERE id = ?', [$id])) {
+        if ($id && !Db::fetch('SELECT id FROM places WHERE id = ? AND group_id = ?', [$id, current_group_id()])) {
             http_response_code(404);
             exit('Место не найдено');
         }
 
+        $data['group_id'] = current_group_id();
         if ($id) {
             Db::update('places', $data, ['id' => $id]);
             $placeId = $id;
@@ -121,7 +123,7 @@ class PlaceController
     public function delete(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        $place = Db::fetch('SELECT * FROM places WHERE id = ?', [$id]);
+        $place = Db::fetch('SELECT * FROM places WHERE id = ? AND group_id = ?', [$id, current_group_id()]);
         if (!$place) {
             http_response_code(404);
             exit('Место не найдено');
@@ -140,7 +142,11 @@ class PlaceController
     public function deletePhoto(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        $photo = Db::fetch('SELECT * FROM place_photos WHERE id = ?', [$id]);
+        $photo = Db::fetch(
+            'SELECT ph.* FROM place_photos ph JOIN places p ON p.id = ph.place_id
+             WHERE ph.id = ? AND p.group_id = ?',
+            [$id, current_group_id()]
+        );
         if (!$photo) {
             http_response_code(404);
             exit('Фотография не найдена');

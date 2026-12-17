@@ -7,7 +7,7 @@ class AttendanceController
         $meetingId = (int)($_POST['meeting_id'] ?? 0);
         $status = input('status');
 
-        if (!Db::fetch('SELECT id FROM meetings WHERE id = ?', [$meetingId])) {
+        if (!Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])) {
             http_response_code(404);
             exit('Встреча не найдена');
         }
@@ -27,8 +27,8 @@ class AttendanceController
             $target = (int)$_POST['user_id'];
             $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
             if ($target > 0 && Db::fetch(
-                "SELECT id FROM users WHERE id = ? AND is_active = 1 AND role IN ($ph)",
-                array_merge([$target], ATTENDANCE_ROLES)
+                "SELECT id FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1 AND group_id = ? AND role IN ($ph)",
+                array_merge([$target, current_group_id()], ATTENDANCE_ROLES)
             )) {
                 $userId = $target;
             }

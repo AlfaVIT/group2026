@@ -18,6 +18,13 @@ if (PHP_SAPI !== 'cli') {
 
 require dirname(__DIR__) . '/app/init.php';
 
-$res = auto_meetings_run();
-fwrite(STDOUT, date('Y-m-d H:i:s') . ' ' . ($res['status'] ?? 'error') . ': ' . ($res['message'] ?? '') . PHP_EOL);
-exit(!empty($res['ok']) ? 0 : 1);
+$ok = true;
+$groups = Db::fetchAll('SELECT id, name FROM groups WHERE is_active = 1 ORDER BY id');
+foreach ($groups as $g) {
+    $res = auto_meetings_run(false, null, null, (int)$g['id']);
+    fwrite(STDOUT, date('Y-m-d H:i:s') . ' [' . $g['name'] . '] ' . ($res['status'] ?? 'error') . ': ' . ($res['message'] ?? '') . PHP_EOL);
+    if (empty($res['ok'])) {
+        $ok = false;
+    }
+}
+exit($ok ? 0 : 1);

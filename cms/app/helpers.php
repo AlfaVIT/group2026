@@ -1,6 +1,6 @@
 <?php
 
-const ROLES = ['Старший', 'Помощник', 'Казначей', 'СестраБрат', 'Гость'];
+const ROLES = ['Администратор', 'Старший', 'Помощник', 'Казначей', 'СестраБрат', 'Гость'];
 const MEETING_ROLES = ['СтаршийВстречи', 'СтаршийПоМолитве', 'ПомощникПоОрганизации', 'ПомощникПоПитанию'];
 const ATTENDANCE_STATUSES = [
     'present' => 'Буду присутствовать',
@@ -64,6 +64,9 @@ const PERMISSIONS = [
     'view_stats'       => ['Старший', 'Помощник'],
     // персональные данные участников (контакты, дни рождения) не показываются «Гостю»
     'view_pd'          => ['Старший', 'Помощник', 'Казначей', 'СестраБрат'],
+    // платформенные права: только Администратор (кроме него их нет ни у кого)
+    'manage_site'      => ['Администратор'],
+    'manage_groups'    => ['Администратор'],
 ];
 
 function e(?string $value): string
@@ -327,6 +330,223 @@ function sort_by_name(array $rows, string $key = 'name'): array
 {
     usort($rows, static fn(array $a, array $b): int => strcmp((string)($a[$key] ?? ''), (string)($b[$key] ?? '')));
     return $rows;
+}
+
+/**
+ * Группа, в контексте которой работает текущий пользователь.
+ *  - участник — всегда своя группа;
+ *  - Администратор — выбранная для просмотра группа, иначе его собственная (если он в группе);
+ *  - без входа — 0.
+ */
+function current_group_id(): int
+{
+    $u = Auth::user();
+    if (!$u) {
+        return 0;
+    }
+    if (($u['role'] ?? '') === 'Администратор') {
+        // явный выбор в переключателе групп (0 — «без группы») важнее собственной группы
+        if (array_key_exists('admin_group', $_SESSION)) {
+            $selected = (int)$_SESSION['admin_group'];
+            if ($selected > 0 && Db::value('SELECT id FROM groups WHERE id = ?', [$selected])) {
+                return $selected;
+            }
+            if ($selected <= 0) {
+                return 0;
+            }
+        }
+    }
+    return (int)($u['group_id'] ?? 0);
+}
+
+function current_group(): ?array
+{
+    $gid = current_group_id();
+    return $gid > 0 ? Db::fetch('SELECT * FROM groups WHERE id = ?', [$gid]) : null;
+}
+
+function current_group_name(): string
+{
+    $g = current_group();
+    return $g ? (string)$g['name'] : '';
+}
+
+/** Случайный код-приглашение группы (уникальный). */
+function group_new_join_code(): string
+{
+    for ($i = 0; $i < 10; $i++) {
+        $code = bin2hex(random_bytes(8));
+        if (!Db::value('SELECT id FROM groups WHERE join_code = ?', [$code])) {
+            return $code;
+        }
+    }
+    return bin2hex(random_bytes(12));
+}
+
+/** Абсолютная ссылка регистрации в группу по коду (её можно скопировать и отправить). */
+function group_join_url(array $group): string
+{
+    $path = url('register', ['code' => (string)($group['join_code'] ?? '')]);
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    if ($host === '') {
+        return $path;
+    }
+    $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+        || strpos(strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')), 'https') === 0;
+    return ($https ? 'https' : 'http') . '://' . $host . $path;
+}
+
+/** Создать группу с настройками по умолчанию и списком статей расходов. */
+function group_create(string $name, bool $active = true, bool $registrationOpen = true): int
+{
+    $groupId = Db::insert('groups', [
+        'name' => $name,
+        'is_active' => $active ? 1 : 0,
+        'registration_open' => $registrationOpen ? 1 : 0,
+        'join_code' => group_new_join_code(),
+        'created_at' => date('Y-m-d H:i:s'),
+    ]);
+    group_setting_set($groupId, 'stream_url', '');
+    group_setting_set($groupId, 'finance_enabled', '1');
+    group_setting_set($groupId, 'participants_count_mode', 'present');
+    group_setting_set($groupId, 'meetings_auto_enabled', '0');
+    group_setting_set($groupId, 'meetings_auto_schedule', '{}');
+    foreach (EXPENSE_ARTICLES as $preset) {
+        Db::q(
+            'INSERT OR IGNORE INTO treasury_articles (group_id, kind, key, name) VALUES (?, ?, ?, ?)',
+            [$groupId, 'expense', article_key($preset), $preset]
+        );
+    }
+    return $groupId;
+}
+
+/** Назначить старшего группы: новый получает роль «Старший», прежний — «Помощник». */
+function group_assign_senior(int $groupId, int $seniorId): void
+{
+    $group = Db::fetch('SELECT senior_user_id FROM groups WHERE id = ?', [$groupId]);
+    if (!$group) {
+        return;
+    }
+    $prevId = (int)($group['senior_user_id'] ?? 0);
+    if ($prevId === $seniorId) {
+        return;
+    }
+    if ($seniorId > 0) {
+        $new = Db::fetch('SELECT id, role, group_id FROM users WHERE id = ? AND group_id = ?', [$seniorId, $groupId]);
+        if (!$new) {
+            return;
+        }
+    }
+    if ($prevId > 0) {
+        $prev = Db::fetch('SELECT id, role FROM users WHERE id = ?', [$prevId]);
+        if ($prev && $prev['role'] === 'Старший') {
+            Db::update('users', ['role' => 'Помощник'], ['id' => $prevId]);
+        }
+    }
+    if ($seniorId > 0) {
+        $new = Db::fetch('SELECT id, role FROM users WHERE id = ?', [$seniorId]);
+        if ($new && $new['role'] !== 'Администратор') {
+            Db::update('users', ['role' => 'Старший'], ['id' => $seniorId]);
+        }
+        Db::update('groups', ['senior_user_id' => $seniorId], ['id' => $groupId]);
+    } else {
+        Db::update('groups', ['senior_user_id' => null], ['id' => $groupId]);
+    }
+}
+
+/**
+ * Перевод участников в другую группу. Логин/пароль и история сохраняются;
+ * Старшего группы и Администратора перевести нельзя.
+ *
+ * @return array{moved: int, skipped: int}
+ */
+function group_move_users(array $userIds, int $targetGroupId): array
+{
+    if (!Db::value('SELECT id FROM groups WHERE id = ?', [$targetGroupId])) {
+        return ['moved' => 0, 'skipped' => count($userIds)];
+    }
+    $moved = 0;
+    $skipped = 0;
+    foreach (array_unique(array_map('intval', $userIds)) as $uid) {
+        $u = Db::fetch('SELECT * FROM users WHERE id = ?', [$uid]);
+        if (!$u || $u['role'] === 'Администратор' || (int)$u['group_id'] === $targetGroupId) {
+            $skipped++;
+            continue;
+        }
+        $isSenior = (bool)Db::value(
+            'SELECT id FROM groups WHERE id = ? AND senior_user_id = ?',
+            [(int)$u['group_id'], $uid]
+        );
+        if ($isSenior) {
+            $skipped++;
+            continue;
+        }
+        Db::update('users', ['group_id' => $targetGroupId], ['id' => $uid]);
+        $moved++;
+    }
+    return ['moved' => $moved, 'skipped' => $skipped];
+}
+
+/** Заявка на регистрацию участника по ссылке группы (аккаунт ждёт подтверждения). */
+function group_register_user(array $group, array $input): array
+{
+    $addressTerm = (string)($input['address_term'] ?? 'брат');
+    $name = trim((string)($input['name'] ?? ''));
+    $email = mb_strtolower(trim((string)($input['email'] ?? '')));
+    $phone = trim((string)($input['phone'] ?? ''));
+    $password = (string)($input['password'] ?? '');
+    $passwordConfirm = (string)($input['password_confirm'] ?? '');
+    $consent = !empty($input['consent']);
+    $errors = [];
+
+    if (!in_array($addressTerm, ADDRESS_TERMS, true)) {
+        $errors[] = 'Выберите обращение (брат или сестра)';
+    }
+    if (mb_strlen($name) < 2) {
+        $errors[] = 'Укажите имя (не менее 2 символов)';
+    }
+    $loe = resolve_login_email($email);
+    if ($loe['error']) {
+        $errors[] = $loe['error'];
+    } elseif (user_email_taken($loe['email'])
+        || Db::fetch('SELECT id FROM users WHERE lower(login) = lower(?)', [$loe['login']])) {
+        $errors[] = 'Пользователь с таким email уже зарегистрирован';
+    }
+    if (mb_strlen($password) < 6) {
+        $errors[] = 'Пароль должен быть не короче 6 символов';
+    } elseif ($password !== $passwordConfirm) {
+        $errors[] = 'Пароли не совпадают';
+    }
+    if (!$consent) {
+        $errors[] = 'Отметьте согласие на обработку персональных данных';
+    }
+    if ($errors) {
+        return ['errors' => $errors, 'id' => 0];
+    }
+    $id = Db::insert('users', [
+        'address_term' => $addressTerm,
+        'name' => $name,
+        'phone' => $phone,
+        'login' => $loe['login'],
+        'email' => $loe['email'],
+        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+        'role' => 'СестраБрат',
+        'is_active' => 1,
+        'is_approved' => 0,
+        'group_id' => (int)$group['id'],
+        'personal_consent' => 1,
+    ]);
+    return ['errors' => [], 'id' => $id];
+}
+
+/** Пользователи группы (по умолчанию — текущей группы). */
+function group_users(int $groupId = 0): array
+{
+    $gid = $groupId ?: current_group_id();
+    if ($gid <= 0) {
+        return [];
+    }
+    return Db::fetchAll('SELECT * FROM users WHERE group_id = ?', [$gid]);
 }
 
 /**
@@ -913,6 +1133,7 @@ function user_short(array $user): string
 function role_badge_class(string $role): string
 {
     return [
+        'Администратор' => 'text-bg-danger',
         'Старший'    => 'text-bg-primary',
         'Помощник'   => 'text-bg-success',
         'Казначей'   => 'text-bg-warning',
@@ -924,10 +1145,17 @@ function role_badge_class(string $role): string
 function attendance_eligible(): array
 {
     $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+    $gid = current_group_id();
+    $params = ATTENDANCE_ROLES;
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND group_id = ?';
+        $params[] = $gid;
+    }
     return sort_by_name(Db::fetchAll(
         "SELECT id, address_term, name, role FROM users
-         WHERE is_active = 1 AND role IN ($ph)",
-        ATTENDANCE_ROLES
+         WHERE is_active = 1 AND is_approved = 1 AND role IN ($ph)$groupSql",
+        $params
     ));
 }
 
@@ -986,13 +1214,20 @@ function meeting_guest_names(string $guests): array
 function present_count(int $meetingId): int
 {
     $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+    $gid = current_group_id();
+    $params = array_merge(ATTENDANCE_ROLES, [$meetingId]);
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND users.group_id = ?';
+        $params[] = $gid;
+    }
     return (int)(Db::value(
         "SELECT COUNT(*) FROM users
-         WHERE role IN ($ph)
+         WHERE role IN ($ph)$groupSql
            AND EXISTS (SELECT 1 FROM attendance a
                        WHERE a.meeting_id = ? AND a.user_id = users.id
                          AND a.status = 'present')",
-        array_merge(ATTENDANCE_ROLES, [$meetingId])
+        $params
     ) ?? 0);
 }
 
@@ -1000,9 +1235,16 @@ function present_count(int $meetingId): int
 function attendance_total(): int
 {
     $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+    $gid = current_group_id();
+    $params = ATTENDANCE_ROLES;
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND group_id = ?';
+        $params[] = $gid;
+    }
     return (int)(Db::value(
-        "SELECT COUNT(*) FROM users WHERE is_active = 1 AND role IN ($ph)",
-        ATTENDANCE_ROLES
+        "SELECT COUNT(*) FROM users WHERE is_active = 1 AND is_approved = 1 AND role IN ($ph)$groupSql",
+        $params
     ) ?? 0);
 }
 
@@ -1029,6 +1271,12 @@ function meeting_participants_counts(array $meetings): array
     }
     $idsSql = implode(',', $ids);
     $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+    $gid = current_group_id();
+    $groupSql = $gid > 0 ? ' AND u.group_id = ?' : '';
+    $roleParams = ATTENDANCE_ROLES;
+    if ($gid > 0) {
+        $roleParams[] = $gid;
+    }
     $out = [];
 
     if (Setting::participantsCountMode() === 'all') {
@@ -1038,9 +1286,9 @@ function meeting_participants_counts(array $meetings): array
             "SELECT a.meeting_id, COUNT(*) AS cnt
              FROM attendance a JOIN users u ON u.id = a.user_id
              WHERE a.meeting_id IN ($idsSql) AND a.status IN ('absent', 'online')
-               AND u.is_active = 1 AND u.role IN ($ph)
+               AND u.is_active = 1 AND u.is_approved = 1 AND u.role IN ($ph)$groupSql
              GROUP BY a.meeting_id",
-            ATTENDANCE_ROLES
+            $roleParams
         ) as $row) {
             $excluded[(int)$row['meeting_id']] = (int)$row['cnt'];
         }
@@ -1054,9 +1302,9 @@ function meeting_participants_counts(array $meetings): array
     foreach (Db::fetchAll(
         "SELECT a.meeting_id, COUNT(*) AS cnt
          FROM attendance a JOIN users u ON u.id = a.user_id
-         WHERE a.meeting_id IN ($idsSql) AND a.status = 'present' AND u.role IN ($ph)
+         WHERE a.meeting_id IN ($idsSql) AND a.status = 'present' AND u.role IN ($ph)$groupSql
          GROUP BY a.meeting_id",
-        ATTENDANCE_ROLES
+        $roleParams
     ) as $row) {
         $present[(int)$row['meeting_id']] = (int)$row['cnt'];
     }
@@ -1136,13 +1384,16 @@ function article_canonical(string $name): string
 function collect_articles(string $table, string $column): array
 {
     static $cache = [];
-    $cacheKey = $table . '.' . $column;
+    $gid = current_group_id();
+    $cacheKey = $table . '.' . $column . ':' . $gid;
     if (isset($cache[$cacheKey])) {
         return $cache[$cacheKey];
     }
+    $groupSql = $gid > 0 ? ' AND group_id = ?' : '';
     $rows = Db::fetchAll(
         "SELECT $column AS name, COUNT(*) AS cnt FROM $table
-         WHERE TRIM($column) != '' GROUP BY $column ORDER BY cnt DESC, name"
+         WHERE TRIM($column) != ''$groupSql GROUP BY $column ORDER BY cnt DESC, name",
+        $gid > 0 ? [$gid] : []
     );
     $groups = [];
     foreach ($rows as $r) {
@@ -1179,16 +1430,24 @@ function collect_articles(string $table, string $column): array
  */
 function place_owner_options(): array
 {
+    $gid = current_group_id();
+    $groupSql = $gid > 0 ? ' AND group_id = ?' : '';
     return sort_by_name(Db::fetchAll(
-        'SELECT id, address_term, name, role FROM users WHERE is_active = 1'
+        "SELECT id, address_term, name, role FROM users WHERE is_active = 1 AND is_approved = 1$groupSql",
+        $gid > 0 ? [$gid] : []
     ));
 }
 
-/** Хозяин места из значения формы: id существующего пользователя (гость тоже) или null. */
+/** Хозяин места из значения формы: id существующего пользователя своей группы (гость тоже) или null. */
 function place_owner_id($value): ?int
 {
     $id = (int)$value;
-    if ($id <= 0 || !Db::value('SELECT id FROM users WHERE id = ?', [$id])) {
+    $gid = current_group_id();
+    if ($id <= 0) {
+        return null;
+    }
+    $row = Db::fetch('SELECT id, group_id FROM users WHERE id = ?', [$id]);
+    if (!$row || ($gid > 0 && (int)$row['group_id'] !== $gid)) {
         return null;
     }
     return $id;

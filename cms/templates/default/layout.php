@@ -2,13 +2,16 @@
 $user = Auth::user();
 $themeCss = theme_asset('theme.css');
 $schemeCss = theme_scheme_css($user);
+$groupName = current_group_name();
+$brandName = $groupName !== '' ? $groupName : Setting::siteName();
+$isAdmin = $user && ($user['role'] ?? '') === 'Администратор';
 ?>
 <!DOCTYPE html>
 <html lang="ru" data-theme="<?= e(user_theme($user)) ?>" data-font-size="<?= (int)user_font_size($user) ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= e($title ?? Setting::siteName()) ?> — <?= e(Setting::siteName()) ?></title>
+    <title><?= e($title ?? $brandName) ?> — <?= e($brandName) ?></title>
     <link rel="icon" type="image/svg+xml" href="<?= base_url() ?>/fish.php">
     <link rel="stylesheet" href="<?= e(asset_url('vendor/bootstrap/css/bootstrap.min.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset_url('css/style.css')) ?>">
@@ -25,7 +28,7 @@ $schemeCss = theme_scheme_css($user);
     <div class="container">
         <a class="navbar-brand" href="<?= url('home') ?>">
             <?php partial('fish', ['width' => 22]); ?>
-            <span><?= e(Setting::siteName()) ?></span>
+            <span><?= e($brandName) ?></span>
         </a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
                 aria-controls="mainNav" aria-expanded="false" aria-label="Меню">
@@ -49,9 +52,14 @@ $schemeCss = theme_scheme_css($user);
                         <a class="nav-link" href="<?= url('treasury') ?>">Казна</a>
                     </li>
                 <?php endif; ?>
-                <?php if (Auth::can('manage_settings') || Auth::can('manage_places') || Auth::can('manage_auto_meetings')): ?>
+                <?php if (Auth::can('manage_settings') || Auth::can('manage_places') || Auth::can('manage_auto_meetings') || Auth::can('manage_site')): ?>
                     <li class="nav-item">
                         <a class="nav-link" href="<?= url('settings') ?>">Настройки</a>
+                    </li>
+                <?php endif; ?>
+                <?php if (Auth::can('manage_groups')): ?>
+                    <li class="nav-item">
+                        <a class="nav-link" href="<?= url('admin') ?>">Администрирование</a>
                     </li>
                 <?php endif; ?>
             </ul>
@@ -69,6 +77,24 @@ $schemeCss = theme_scheme_css($user);
                             </span>
                         </li>
                         <li><hr class="dropdown-divider"></li>
+                        <?php if ($isAdmin): ?>
+                            <li class="px-3 py-1">
+                                <form method="post" action="<?= url('admin_group_select') ?>" class="d-flex gap-1">
+                                    <?= csrf_field() ?>
+                                    <select class="form-select form-select-sm" name="group_id" aria-label="Группа для просмотра">
+                                        <option value="0">— без группы —</option>
+                                        <?php foreach (Db::fetchAll('SELECT id, name FROM groups ORDER BY name') as $gOpt): ?>
+                                            <option value="<?= (int)$gOpt['id'] ?>"
+                                                <?= current_group_id() === (int)$gOpt['id'] ? 'selected' : '' ?>>
+                                                <?= e($gOpt['name']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-secondary" type="submit" title="Открыть группу">OK</button>
+                                </form>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                        <?php endif; ?>
                         <li><a class="dropdown-item" href="<?= url('profile') ?>">Мой профиль</a></li>
                         <li>
                             <form method="post" action="<?= url('logout') ?>" class="d-inline">
@@ -115,7 +141,7 @@ $schemeCss = theme_scheme_css($user);
     <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2 small text-light-emphasis">
         <span class="cms-foot-title">
             <?php partial('fish', ['width' => 16]); ?>
-            <?= e(Setting::siteName()) ?>
+            <?= e($groupName !== '' ? $groupName . ' · ' . Setting::siteName() : Setting::siteName()) ?>
         </span>
         <span class="d-flex align-items-center gap-3">
             <a class="text-light-emphasis text-decoration-none" href="<?= url('help') ?>">Справка</a>

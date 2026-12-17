@@ -6,7 +6,7 @@ class VespersController
     {
         $meetingId = (int)($_GET['meeting_id'] ?? 0);
         $meeting = $meetingId
-            ? Db::fetch('SELECT id, date, topic, tag FROM meetings WHERE id = ?', [$meetingId])
+            ? Db::fetch('SELECT id, date, topic, tag FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])
             : null;
 
         if (!$meeting) {
@@ -81,7 +81,7 @@ class VespersController
     public function saveReaders(): void
     {
         $meetingId = (int)($_POST['meeting_id'] ?? 0);
-        if (!Db::fetch('SELECT id FROM meetings WHERE id = ?', [$meetingId])) {
+        if (!Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])) {
             http_response_code(404);
             exit('Встреча не найдена');
         }
@@ -124,15 +124,22 @@ class VespersController
     private function presentUsers(int $meetingId): array
     {
         $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+        $params = array_merge(ATTENDANCE_ROLES, [$meetingId]);
+        $groupSql = '';
+        $gid = current_group_id();
+        if ($gid > 0) {
+            $groupSql = ' AND u.group_id = ?';
+            $params[] = $gid;
+        }
         return sort_by_name(Db::fetchAll(
             "SELECT u.id, u.address_term, u.name, u.avatar FROM users u
-             WHERE u.is_active = 1 AND u.role IN ($ph)
+             WHERE u.is_active = 1 AND u.is_approved = 1 AND u.role IN ($ph)$groupSql
                AND EXISTS (
                    SELECT 1 FROM attendance a
                    WHERE a.meeting_id = ? AND a.user_id = u.id
                      AND a.status = 'present'
                )",
-            array_merge(ATTENDANCE_ROLES, [$meetingId])
+            $params
         ));
     }
 }

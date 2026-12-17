@@ -13,7 +13,7 @@ class LiturgyController
     {
         $meetingId = (int)($_GET['meeting_id'] ?? 0);
         $meeting = $meetingId
-            ? Db::fetch('SELECT id, date, topic, tag FROM meetings WHERE id = ?', [$meetingId])
+            ? Db::fetch('SELECT id, date, topic, tag FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])
             : null;
 
         if (!$meeting) {

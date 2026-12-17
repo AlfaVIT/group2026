@@ -1,24 +1,33 @@
 <?php
 $canManage = $canManage ?? Auth::can('manage_settings');
+$canSite = $canSite ?? Auth::can('manage_site');
 $canAutoMeetings = $canAutoMeetings ?? Auth::can('manage_auto_meetings');
+$gidNow = current_group_id();
 $tabs = [];
-if ($canManage) {
+if ($canManage || $canSite) {
     $tabs['general'] = 'Общее';
+}
+if ($gidNow > 0 && $canManage) {
     $tabs['users'] = 'Пользователи';
 }
-$tabs['places'] = 'Места встреч';
-if ($canManage) {
+if ($gidNow > 0) {
+    $tabs['places'] = 'Места встреч';
+}
+if ($gidNow > 0 && $canManage) {
     $tabs['meetings'] = 'Встречи';
 }
-if ($canManage || $canAutoMeetings) {
+if ($canManage || $canAutoMeetings || $canSite) {
     $tabs['maintenance'] = 'Обслуживание';
 }
-if ($canViewStats ?? false) {
+if ($gidNow > 0 && ($canViewStats ?? false)) {
     $tabs['stats'] = 'Статистика';
 }
 ?>
 <div class="mb-3">
     <h1 class="h3 mb-0">Настройки</h1>
+    <?php if (($currentGroup['name'] ?? '') !== ''): ?>
+        <div class="small text-body-secondary">Группа: <?= e($currentGroup['name']) ?></div>
+    <?php endif; ?>
 </div>
 
 <ul class="nav nav-tabs mb-4" role="tablist">
@@ -35,77 +44,122 @@ if ($canViewStats ?? false) {
         <?= csrf_field() ?>
         <input type="hidden" name="section" value="general">
 
-        <div class="col-md-4">
-            <label class="form-label" for="site_name">Название сайта</label>
-            <input class="form-control" type="text" id="site_name" name="site_name" required
-                   value="<?= e($siteName) ?>">
-        </div>
+        <?php if ($canSite): ?>
+            <div class="col-12"><div class="fw-semibold small text-body-secondary">Общие настройки платформы</div></div>
+            <div class="col-md-4">
+                <label class="form-label" for="site_name">Название сайта</label>
+                <input class="form-control" type="text" id="site_name" name="site_name" required
+                       value="<?= e($siteName) ?>">
+            </div>
 
-        <div class="col-md-4">
-            <label class="form-label" for="theme">Тема оформления</label>
-            <select class="form-select" id="theme" name="theme">
-                <?php foreach ($themes as $themeName): ?>
-                    <option value="<?= e($themeName) ?>" <?= $theme === $themeName ? 'selected' : '' ?>>
-                        <?= e(THEME_LABELS[$themeName] ?? $themeName) ?>
+            <div class="col-md-4">
+                <label class="form-label" for="theme">Тема оформления</label>
+                <select class="form-select" id="theme" name="theme">
+                    <?php foreach ($themes as $themeName): ?>
+                        <option value="<?= e($themeName) ?>" <?= $theme === $themeName ? 'selected' : '' ?>>
+                            <?= e(THEME_LABELS[$themeName] ?? $themeName) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text">Пользователи могут выбрать свою тему в профиле</div>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label" for="mail_from">Email отправителя писем</label>
+                <input class="form-control" type="email" id="mail_from" name="mail_from"
+                       value="<?= e($mailFrom) ?>">
+                <div class="form-text">Используется в письмах восстановления пароля</div>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label" for="admin_email">Почта администратора</label>
+                <input class="form-control" type="email" id="admin_email" name="admin_email"
+                       value="<?= e($adminEmail ?? '') ?>" placeholder="admin@example.ru">
+                <div class="form-text">Системные уведомления и резервные копии</div>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($currentGroup ?? null): ?>
+            <div class="col-12">
+                <div class="fw-semibold small text-body-secondary">Настройки группы «<?= e($currentGroup['name']) ?>»</div>
+            </div>
+
+            <div class="col-md-8">
+                <label class="form-label" for="stream_url">Ссылка на трансляцию</label>
+                <input class="form-control" type="url" id="stream_url" name="stream_url"
+                       value="<?= e($streamUrl ?? '') ?>" placeholder="https://">
+                <div class="form-text">
+                    Общая ссылка на трансляцию группы. Предлагается во встречах, где не указана своя ссылка.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" for="participants_count_mode">Подсчёт участников встреч</label>
+                <?php $countMode = Setting::participantsCountMode((int)$currentGroup['id']); ?>
+                <select class="form-select" id="participants_count_mode" name="participants_count_mode">
+                    <option value="present" <?= $countMode === 'present' ? 'selected' : '' ?>>
+                        Все отсутствуют: очно отметившиеся + гости
                     </option>
-                <?php endforeach; ?>
-            </select>
-            <div class="form-text">Пользователи могут выбрать свою тему в профиле</div>
-        </div>
-
-        <div class="col-md-4">
-            <label class="form-label" for="mail_from">Email отправителя писем</label>
-            <input class="form-control" type="email" id="mail_from" name="mail_from"
-                   value="<?= e($mailFrom) ?>">
-            <div class="form-text">Используется в письмах восстановления пароля</div>
-        </div>
-
-        <div class="col-md-4">
-            <label class="form-label" for="admin_email">Почта администратора</label>
-            <input class="form-control" type="email" id="admin_email" name="admin_email"
-                   value="<?= e($adminEmail ?? '') ?>" placeholder="admin@example.ru">
-            <div class="form-text">Системные уведомления и резервные копии</div>
-        </div>
-
-        <div class="col-md-8">
-            <label class="form-label" for="stream_url">Ссылка на трансляцию</label>
-            <input class="form-control" type="url" id="stream_url" name="stream_url"
-                   value="<?= e($streamUrl ?? '') ?>" placeholder="https://">
-            <div class="form-text">
-                Общая ссылка на трансляцию. Предлагается во встречах, где не указана своя ссылка.
+                    <option value="all" <?= $countMode === 'all' ? 'selected' : '' ?>>
+                        Все присутствуют: все участники + гости − отсутствующие и онлайн
+                    </option>
+                </select>
+                <div class="form-text">
+                    Вариант 1 (по умолчанию): считаются отметившиеся очно и гости. Вариант 2: все
+                    активные участники и гости минус отметившиеся отсутствующими и онлайн.
+                    Влияет на число участников в карточке встречи, на странице встречи и в списке встреч.
+                </div>
             </div>
-        </div>
 
-        <div class="col-md-6">
-            <label class="form-label" for="participants_count_mode">Подсчёт участников встреч</label>
-            <?php $countMode = Setting::participantsCountMode(); ?>
-            <select class="form-select" id="participants_count_mode" name="participants_count_mode">
-                <option value="present" <?= $countMode === 'present' ? 'selected' : '' ?>>
-                    Все отсутствуют: очно отметившиеся + гости
-                </option>
-                <option value="all" <?= $countMode === 'all' ? 'selected' : '' ?>>
-                    Все присутствуют: все участники + гости − отсутствующие и онлайн
-                </option>
-            </select>
-            <div class="form-text">
-                Вариант 1 (по умолчанию): считаются отметившиеся очно и гости. Вариант 2: все
-                активные участники и гости минус отметившиеся отсутствующими и онлайн.
-                Влияет на число участников в карточке встречи, на странице встречи и в списке встреч.
+            <div class="col-md-6">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="finance_enabled"
+                           name="finance_enabled" value="1"
+                           <?= ($financeEnabled ?? true) ? 'checked' : '' ?>>
+                    <label class="form-check-label" for="finance_enabled">Финансы</label>
+                </div>
+                <div class="form-text">
+                    Раздел «Казна» и блок «Расходы по встрече» на странице встречи этой группы.
+                    Если выключить, эти разделы скрыты для её участников.
+                </div>
             </div>
-        </div>
 
-        <div class="col-md-6">
-            <div class="form-check form-switch">
-                <input class="form-check-input" type="checkbox" role="switch" id="finance_enabled"
-                       name="finance_enabled" value="1"
-                       <?= ($financeEnabled ?? true) ? 'checked' : '' ?>>
-                <label class="form-check-label" for="finance_enabled">Финансы</label>
+            <?php if ($canManage): ?>
+                <div class="col-12">
+                    <label class="form-label" for="joinLink">Регистрация по ссылке</label>
+                    <input class="form-control font-monospace" type="text" id="joinLink" readonly
+                           value="<?= e($joinUrl ?? '') ?>">
+                    <div class="form-text">
+                        Отправьте ссылку новым участникам: они заполнят заявку, а Старший группы (или Администратор)
+                        подтвердит её в «Пользователях». Код: <code><?= e((string)$currentGroup['join_code']) ?></code>.
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="registration_open"
+                               name="registration_open" value="1"
+                               <?= !empty($currentGroup['registration_open']) ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="registration_open">Разрешить регистрацию по ссылке</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="regenerate_join"
+                               name="regenerate_join" value="1">
+                        <label class="form-check-label" for="regenerate_join">
+                            Перегенерировать ссылку (старая перестанет работать)
+                        </label>
+                    </div>
+                </div>
+            <?php endif; ?>
+        <?php else: ?>
+            <div class="col-12">
+                <div class="alert alert-secondary small mb-0">
+                    Группа не выбрана: доступны только общие настройки платформы.
+                    Выберите группу в меню пользователя или в «Администрировании», чтобы увидеть её настройки.
+                </div>
             </div>
-            <div class="form-text">
-                Раздел «Казна» и блок «Расходы по встрече» на странице встречи.
-                Если выключить, эти разделы скрыты для всех участников.
-            </div>
-        </div>
+        <?php endif; ?>
 
         <div class="col-12">
             <button class="btn btn-primary" type="submit">Сохранить настройки</button>
@@ -114,7 +168,10 @@ if ($canViewStats ?? false) {
 
 <?php elseif ($tab === 'users'): ?>
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <div class="text-body-secondary small">Учётные записи участников. Роли: Старший, Помощник, Казначей, СестраБрат, Гость.</div>
+        <div class="text-body-secondary small">
+            Учётные записи участников группы<?= ($currentGroup['name'] ?? '') !== '' ? ' «' . e($currentGroup['name']) . '»' : '' ?>.
+            Роли: Старший, Помощник, Казначей, СестраБрат, Гость.
+        </div>
         <a class="btn btn-primary btn-sm" href="<?= url('user_edit') ?>">Добавить пользователя</a>
     </div>
     <form method="get" action="<?= e(url('settings')) ?>" class="row g-2 align-items-end mb-3">
@@ -124,7 +181,7 @@ if ($canViewStats ?? false) {
             <label class="form-label small" for="u_role">Роль</label>
             <select class="form-select form-select-sm" id="u_role" name="u_role">
                 <option value="all">Все роли</option>
-                <?php foreach (ROLES as $roleOption): ?>
+                <?php foreach (array_values(array_diff(ROLES, $canSite ? [] : ['Администратор'])) as $roleOption): ?>
                     <option value="<?= e($roleOption) ?>"
                         <?= ($filterRole ?? 'all') === $roleOption ? 'selected' : '' ?>>
                         <?= e($roleOption) ?>
@@ -148,6 +205,7 @@ if ($canViewStats ?? false) {
             <label class="form-label small" for="u_active">Активность</label>
             <select class="form-select form-select-sm" id="u_active" name="u_active">
                 <option value="1" <?= ($filterActive ?? '1') === '1' ? 'selected' : '' ?>>Активные</option>
+                <option value="pending" <?= ($filterActive ?? '') === 'pending' ? 'selected' : '' ?>>Ожидают подтверждения</option>
                 <option value="0" <?= ($filterActive ?? '') === '0' ? 'selected' : '' ?>>Неактивные</option>
                 <option value="all" <?= ($filterActive ?? '') === 'all' ? 'selected' : '' ?>>Все</option>
             </select>
@@ -174,12 +232,18 @@ if ($canViewStats ?? false) {
             <?php foreach ($users as $u): ?>
                 <tr>
                     <td>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
                             <?php $userAvatar = user_avatar_url($u); ?>
                             <?php if ($userAvatar !== ''): ?>
                                 <img class="cms-avatar" style="width:28px;height:28px;" src="<?= e($userAvatar) ?>" alt="">
                             <?php endif; ?>
                             <span><?= e(full_name($u)) ?></span>
+                            <?php if (empty($u['is_approved'])): ?>
+                                <span class="badge text-bg-warning">Ожидает подтверждения</span>
+                            <?php endif; ?>
+                            <?php if (isset($groupSeniorId) && (int)$groupSeniorId === (int)$u['id']): ?>
+                                <span class="badge text-bg-primary">Старший группы</span>
+                            <?php endif; ?>
                         </div>
                         <div class="small text-body-secondary"><?= e($u['email'] !== '' ? $u['email'] : $u['login']) ?></div>
                     </td>
@@ -204,9 +268,21 @@ if ($canViewStats ?? false) {
                         <?php endif; ?>
                     </td>
                     <td class="text-end text-nowrap">
-                        <a class="btn btn-sm btn-outline-secondary" href="<?= url('user_edit', ['id' => $u['id']]) ?>"
-                           title="Изменить" aria-label="Изменить"><?= ui_icon('edit') ?></a>
-                        <?php if ((int)$u['id'] !== Auth::id()): ?>
+                        <?php if (empty($u['is_approved'])): ?>
+                            <form method="post" action="<?= url('user_approve') ?>" class="d-inline">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="id" value="<?= (int)$u['id'] ?>">
+                                <input type="hidden" name="back" value="settings">
+                                <button class="btn btn-sm btn-success" type="submit" title="Подтвердить регистрацию">
+                                    Подтвердить
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($canSite || ($u['role'] ?? '') !== 'Администратор'): ?>
+                            <a class="btn btn-sm btn-outline-secondary" href="<?= url('user_edit', ['id' => $u['id']]) ?>"
+                               title="Изменить" aria-label="Изменить"><?= ui_icon('edit') ?></a>
+                        <?php endif; ?>
+                        <?php if ((int)$u['id'] !== Auth::id() && ($u['role'] ?? '') !== 'Администратор'): ?>
                             <form method="post" action="<?= url('user_delete') ?>" class="d-inline"
                                   onsubmit="return confirm('Удалить пользователя?');">
                                 <?= csrf_field() ?>
@@ -404,7 +480,7 @@ if ($canViewStats ?? false) {
     </div>
 <?php elseif ($tab === 'maintenance'): ?>
     <?php
-    $canAuto = $canAutoMeetings ?? Auth::can('manage_auto_meetings');
+    $canAuto = ($canAutoMeetings ?? Auth::can('manage_auto_meetings')) && $gidNow > 0;
     $auto = $autoMeetings ?? [];
     $autoSchedule = is_array($auto['schedule'] ?? null) ? $auto['schedule'] : [];
     $weekdayLabels = [1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'];
@@ -484,7 +560,7 @@ if ($canViewStats ?? false) {
             </form>
             <?php endif; ?>
 
-            <?php if ($canManage): ?>
+            <?php if ($canSite): ?>
             <form method="post" action="<?= url('settings_save') ?>" class="card shadow-sm mb-3">
                 <?= csrf_field() ?>
                 <input type="hidden" name="section" value="maintenance">
@@ -640,7 +716,7 @@ if ($canViewStats ?? false) {
                                value="<?= e($meetingsCronUrl ?? '') ?>">
                         <div class="form-text">Создаёт недостающие встречи до конца текущего месяца.</div>
                     <?php endif; ?>
-                    <?php if ($canManage): ?>
+                    <?php if ($canSite): ?>
                         <?php if ($canAuto): ?><hr class="my-3"><?php endif; ?>
                         <div class="fw-semibold small mb-1">Резервные копии</div>
                         <label class="form-label small" for="cronCommand">Команда для cron</label>
@@ -655,7 +731,7 @@ if ($canViewStats ?? false) {
                 </div>
             </div>
 
-            <?php if ($canManage || $canAuto): ?>
+            <?php if ($canSite || $canAuto): ?>
             <div class="card shadow-sm">
                 <div class="card-header fw-semibold">Действия</div>
                 <div class="card-body d-flex flex-column gap-2">
@@ -671,7 +747,7 @@ if ($canViewStats ?? false) {
                     </form>
                     <div class="form-text">Запускает автосоздание вручную — как внешний планировщик.</div>
                     <?php endif; ?>
-                    <?php if ($canManage): ?>
+                    <?php if ($canSite): ?>
                     <form method="post" action="<?= url('settings_save') ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="section" value="maintenance">
@@ -696,7 +772,7 @@ if ($canViewStats ?? false) {
                         </button>
                     </form>
                     <?php endif; ?>
-                    <?php if ($canManage): ?>
+                    <?php if ($canSite): ?>
                     <form method="post" action="<?= url('settings_save') ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="section" value="maintenance">
@@ -709,7 +785,7 @@ if ($canViewStats ?? false) {
                 </div>
             </div>
 
-            <?php if ($canManage && !empty($crypto)): ?>
+            <?php if ($canSite && !empty($crypto)): ?>
             <div class="card shadow-sm mt-3">
                 <div class="card-header fw-semibold">Шифрование персональных данных</div>
                 <div class="card-body d-flex flex-column gap-2">

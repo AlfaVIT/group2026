@@ -42,7 +42,7 @@ function eq(string $name, $expected, $actual): void
 
 echo "Установка\n";
 install_schema();
-eq('версия схемы', '39', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('версия схемы', '40', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 
 echo "\nПодсказки без дублей\n";
 $labels = unique_labels(['Агапа', 'агапа', ' Встреча группы ', '', 'Встреча Группы']);
@@ -60,7 +60,7 @@ $spaces = Db::insert('meetings', ['date' => '2026-12-05T19:00', 'meeting_type' =
 
 Db::q("UPDATE settings SET value = '38' WHERE key = 'schema_version'");
 run_migrations();
-eq('версия схемы после миграции', '39', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('версия схемы после миграции', '40', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 
 eq('регистр названия приведён', 'Встреча группы', (string)Db::value('SELECT meeting_type FROM meetings WHERE id = ?', [$badType]));
 eq('опечатка метки «Веченря»', 'Вечерня', (string)Db::value('SELECT tag FROM meetings WHERE id = ?', [$typoTag]));

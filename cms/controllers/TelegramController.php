@@ -4,13 +4,18 @@ class TelegramController
 {
     public function index(): void
     {
+        $gid = current_group_id();
         $users = sort_by_name(Db::fetchAll(
             "SELECT id, address_term, name, role, telegram, telegram_username, telegram_chat_id
-             FROM users WHERE is_active = 1"
+             FROM users WHERE is_active = 1 AND is_approved = 1 AND group_id = ?",
+            [$gid]
         ));
-        $meetings = Db::fetchAll('SELECT id, date, topic, tag FROM meetings ORDER BY date DESC LIMIT 100');
-        // токен бота и его настройки — только администратору
-        $canManage = Auth::can('manage_settings');
+        $meetings = Db::fetchAll(
+            'SELECT id, date, topic, tag FROM meetings WHERE group_id = ? ORDER BY date DESC LIMIT 100',
+            [$gid]
+        );
+        // настройки бота (токен) — только Администратору
+        $canManage = Auth::can('manage_site');
 
         view('telegram', [
             'title' => 'Рассылка',
@@ -74,7 +79,10 @@ class TelegramController
         $scope = input('scope', 'all');
         $meetingId = (int)($_POST['meeting_id'] ?? 0);
 
-        if ($scope === 'present' && !Db::fetch('SELECT id FROM meetings WHERE id = ?', [$meetingId])) {
+        if ($scope === 'present' && !Db::fetch(
+            'SELECT id FROM meetings WHERE id = ? AND group_id = ?',
+            [$meetingId, current_group_id()]
+        )) {
             set_flash('Выберите встречу для рассылки очным участникам', 'danger');
             redirect(url('telegram'));
         }
@@ -82,8 +90,10 @@ class TelegramController
         $recipients = [];
         foreach (Db::fetchAll(
             'SELECT id, address_term, name, telegram_chat_id FROM users
-             WHERE is_active = 1 AND telegram_chat_id IS NOT NULL
-               AND telegram_chat_id != 0 AND telegram_chat_id != \'\''
+             WHERE is_active = 1 AND is_approved = 1 AND group_id = ?
+               AND telegram_chat_id IS NOT NULL
+               AND telegram_chat_id != 0 AND telegram_chat_id != \'\'',
+            [current_group_id()]
         ) as $u) {
             $recipients[(int)$u['telegram_chat_id']] = $u;
         }
@@ -132,15 +142,22 @@ class TelegramController
     private function presentUsers(int $meetingId): array
     {
         $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+        $params = array_merge(ATTENDANCE_ROLES, [$meetingId]);
+        $groupSql = '';
+        $gid = current_group_id();
+        if ($gid > 0) {
+            $groupSql = ' AND u.group_id = ?';
+            $params[] = $gid;
+        }
         return Db::fetchAll(
             "SELECT u.id FROM users u
-             WHERE u.is_active = 1 AND u.role IN ($ph)
+             WHERE u.is_active = 1 AND u.is_approved = 1 AND u.role IN ($ph)$groupSql
                AND EXISTS (
                    SELECT 1 FROM attendance a
                    WHERE a.meeting_id = ? AND a.user_id = u.id
                      AND a.status = 'present'
                )",
-            array_merge(ATTENDANCE_ROLES, [$meetingId])
+            $params
         );
     }
 }

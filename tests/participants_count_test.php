@@ -128,7 +128,7 @@ eq('пакетный расчёт', [$meetingId => 4], meeting_participants_coun
 ]]));
 
 echo "\nАлгоритм 2: все участники + гости − отсутствующие и онлайн\n";
-Setting::set('participants_count_mode', 'all');
+group_setting_set(1, 'participants_count_mode', 'all');
 eq('настройка применена', 'all', Setting::participantsCountMode());
 eq('активных участников — 5', 5, attendance_total());
 // 5 активных (Иван, Пётр, Мария, Алексей, Анна) − Пётр (отсутствует) и Мария (онлайн) = 3 + 2 гостя = 5
@@ -145,7 +145,7 @@ $html = renderForm('MeetingController', 'view', ['id' => (string)$meetingId]);
 check('алгоритм 2: участников 5', (bool)preg_match('~Участников:</span>\s*5\b~u', $html));
 check('очно показано отдельно (2)', (bool)preg_match('~Очно:\s*2~u', $html));
 
-Setting::set('participants_count_mode', 'present');
+group_setting_set(1, 'participants_count_mode', 'present');
 $html = renderForm('MeetingController', 'view', ['id' => (string)$meetingId]);
 check('алгоритм 1: участников 4', (bool)preg_match('~Участников:</span>\s*4\b~u', $html));
 check('очно показано отдельно (2)', (bool)preg_match('~Очно:\s*2~u', $html));
@@ -154,7 +154,7 @@ echo "\nГлавная страница\n";
 $home = renderForm('HomeController', 'index', ['sel' => '2026-12-20']);
 check('алгоритм 1: в карточке 4', (bool)preg_match('~Участников:</span>\s*4\b~u', $home));
 
-Setting::set('participants_count_mode', 'all');
+group_setting_set(1, 'participants_count_mode', 'all');
 $home = renderForm('HomeController', 'index', ['sel' => '2026-12-20']);
 check('алгоритм 2: в карточке 5', (bool)preg_match('~Участников:</span>\s*5\b~u', $home));
 
@@ -166,7 +166,7 @@ $row = preg_match('~<tr>(?:(?!</tr>).)*ТестоваяВстреча.*?</tr>~su
 check('строка встречи найдена', $row !== '');
 check('алгоритм 2: в списке 5', (bool)preg_match('~<td class="small">5</td>~u', $row), $row);
 
-Setting::set('participants_count_mode', 'present');
+group_setting_set(1, 'participants_count_mode', 'present');
 $settings = renderForm('SettingsController', 'index', [
     'tab' => 'meetings', 'mt_year' => '2026', 'mt_month' => '12', 'mt_tag' => '',
 ]);
@@ -180,12 +180,12 @@ check('по умолчанию выбран вариант 1', (bool)preg_match(
 check('в вариантах нет нумерации',
     !has($form, '1 —') && !has($form, '2 —'));
 
-Setting::set('participants_count_mode', 'all');
+group_setting_set(1, 'participants_count_mode', 'all');
 $form = renderForm('SettingsController', 'index', ['tab' => 'general']);
 check('выбран вариант 2', (bool)preg_match('~value="all"\s+selected~u', $form));
 
 echo "\nНекорректное значение настройки\n";
-Setting::set('participants_count_mode', 'unknown');
+group_setting_set(1, 'participants_count_mode', 'unknown');
 eq('сбрасывается к алгоритму 1', 'present', Setting::participantsCountMode());
 eq('участников снова 4', 4, meeting_participants_count($meetingId));
 

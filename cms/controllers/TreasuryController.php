@@ -15,8 +15,9 @@ class TreasuryController
         $expEnd = get_str('exp_to', $monthEnd);
         $expType = get_str('exp_type');
 
-        $where = [];
-        $params = [];
+        $gid = current_group_id();
+        $where = ['t.group_id = ?'];
+        $params = [$gid];
         if ($start !== '') {
             $where[] = 't.date >= ?';
             $params[] = $start;
@@ -29,7 +30,10 @@ class TreasuryController
             // варианты написания («Трапеза» и «трапеза») — это одна статья
             $variants = [];
             $key = article_key($purposeFilter);
-            foreach (Db::fetchAll("SELECT DISTINCT purpose FROM treasury_entries WHERE TRIM(purpose) != ''") as $v) {
+            foreach (Db::fetchAll(
+                "SELECT DISTINCT purpose FROM treasury_entries WHERE TRIM(purpose) != '' AND group_id = ?",
+                [$gid]
+            ) as $v) {
                 if (article_key((string)$v['purpose']) === $key) {
                     $variants[] = (string)$v['purpose'];
                 }
@@ -42,11 +46,11 @@ class TreasuryController
                 $params[] = $purposeFilter;
             }
         }
-        $wSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $wSql = 'WHERE ' . implode(' AND ', $where);
 
         // Фильтры расходов нужны и списку, и сводке по статьям — считаем их заранее
-        $expWhere = [];
-        $expParams = [];
+        $expWhere = ['treasury_expenses.group_id = ?'];
+        $expParams = [$gid];
         if ($expStart !== '') {
             $expWhere[] = 'date >= ?';
             $expParams[] = $expStart;
@@ -59,7 +63,7 @@ class TreasuryController
             $expWhere[] = 'type = ?';
             $expParams[] = $expType;
         }
-        $expW = $expWhere ? 'WHERE ' . implode(' AND ', $expWhere) : '';
+        $expW = 'WHERE ' . implode(' AND ', $expWhere);
 
         $entries = Db::fetchAll(
             "SELECT t.*, u.address_term AS from_term, u.name AS from_name
@@ -126,7 +130,9 @@ class TreasuryController
              FROM expenses e
              JOIN meetings m ON m.id = e.meeting_id
              LEFT JOIN users u ON u.id = e.user_id
-             ORDER BY m.date DESC, e.user_id, e.created_at DESC, e.id DESC"
+             WHERE m.group_id = ?
+             ORDER BY m.date DESC, e.user_id, e.created_at DESC, e.id DESC",
+            [$gid]
         ) as $e) {
             $mid = (int)$e['meeting_id'];
             if (!isset($meetingExpenses[$mid])) {
@@ -164,7 +170,10 @@ class TreasuryController
 
         $chart = $this->buildChart();
 
-        $users = sort_by_name(Db::fetchAll('SELECT id, address_term, name FROM users WHERE is_active = 1'));
+        $users = sort_by_name(Db::fetchAll(
+            'SELECT id, address_term, name FROM users WHERE is_active = 1 AND is_approved = 1 AND group_id = ?',
+            [$gid]
+        ));
 
         view('treasury', [
             'title' => 'Казна',
@@ -444,6 +453,7 @@ class TreasuryController
     private function reportData(string $from, string $to, string $mode): array
     {
         $df = $mode === 'budget' ? 'period' : 'date';
+        $gid = current_group_id();
 
         $contribCents = [];   // [uid][article] => копейки
         $expenseCents = [];   // [uid][article] => копейки
@@ -452,9 +462,9 @@ class TreasuryController
         foreach (Db::fetchAll(
             "SELECT from_user_id AS uid, purpose AS article, amount
              FROM treasury_entries
-             WHERE from_user_id IS NOT NULL AND $df >= ? AND $df <= ?
+             WHERE group_id = ? AND from_user_id IS NOT NULL AND $df >= ? AND $df <= ?
              ORDER BY id",
-            [$from, $to]
+            [$gid, $from, $to]
         ) as $r) {
             $uid = (int)$r['uid'];
             $art = (string)$r['article'];
@@ -466,9 +476,9 @@ class TreasuryController
         foreach (Db::fetchAll(
             "SELECT to_user_id AS uid, type AS article, amount
              FROM treasury_expenses
-             WHERE to_user_id IS NOT NULL AND $df >= ? AND $df <= ?
+             WHERE group_id = ? AND to_user_id IS NOT NULL AND $df >= ? AND $df <= ?
              ORDER BY id",
-            [$from, $to]
+            [$gid, $from, $to]
         ) as $r) {
             $uid = (int)$r['uid'];
             $art = (string)$r['article'];
@@ -504,12 +514,13 @@ class TreasuryController
         // запись уже отключена: иначе «Итого» не сходится с суммой строк
         $users = Db::fetchAll(
             "SELECT id, address_term, name, is_active FROM users
-             WHERE is_active = 1
-                OR id IN (SELECT from_user_id FROM treasury_entries
-                          WHERE from_user_id IS NOT NULL AND $df >= ? AND $df <= ?)
-                OR id IN (SELECT to_user_id FROM treasury_expenses
-                          WHERE to_user_id IS NOT NULL AND $df >= ? AND $df <= ?)",
-            [$from, $to, $from, $to]
+             WHERE group_id = ?
+               AND (is_active = 1
+                    OR id IN (SELECT from_user_id FROM treasury_entries
+                              WHERE group_id = ? AND from_user_id IS NOT NULL AND $df >= ? AND $df <= ?)
+                    OR id IN (SELECT to_user_id FROM treasury_expenses
+                              WHERE group_id = ? AND to_user_id IS NOT NULL AND $df >= ? AND $df <= ?))",
+            [$gid, $gid, $from, $to, $gid, $from, $to]
         );
         // имя зашифровано: порядок «сначала активные, затем по имени» — в PHP
         usort($users, static function (array $a, array $b): int {
@@ -538,16 +549,23 @@ class TreasuryController
 
     private function buildChart(): array
     {
+        $gid = current_group_id();
         // копейки: сумма по дню/статье не зависит от порядка
         $income = [];
-        foreach (Db::fetchAll('SELECT date, purpose AS article, amount FROM treasury_entries ORDER BY date, id') as $r) {
+        foreach (Db::fetchAll(
+            'SELECT date, purpose AS article, amount FROM treasury_entries WHERE group_id = ? ORDER BY date, id',
+            [$gid]
+        ) as $r) {
             if ($r['article'] === '') {
                 continue;
             }
             $income[$r['date']][$r['article']] = ($income[$r['date']][$r['article']] ?? 0) + amount_cents($r['amount']);
         }
         $expense = [];
-        foreach (Db::fetchAll('SELECT date, type AS article, amount FROM treasury_expenses ORDER BY date, id') as $r) {
+        foreach (Db::fetchAll(
+            'SELECT date, type AS article, amount FROM treasury_expenses WHERE group_id = ? ORDER BY date, id',
+            [$gid]
+        ) as $r) {
             if ($r['article'] === '') {
                 continue;
             }
@@ -602,10 +620,11 @@ class TreasuryController
         // иначе сохраняем как введённый вручную текст.
         $fromUserId = 0;
         $fromText = '';
+        $gid = current_group_id();
         if ($from !== '') {
             $found = Db::fetch(
-                "SELECT id FROM users WHERE address_term || ' ' || name = ?",
-                [$from]
+                "SELECT id FROM users WHERE address_term || ' ' || name = ? AND group_id = ?",
+                [$from, $gid]
             );
             if ($found) {
                 $fromUserId = (int)$found['id'];
@@ -642,6 +661,7 @@ class TreasuryController
             'purpose' => $purpose,
             'amount' => $amount,
             'note' => $note,
+            'group_id' => $gid,
         ]);
 
         set_flash('Поступление записано');
@@ -651,7 +671,7 @@ class TreasuryController
     public function delete(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        if (!Db::fetch('SELECT id FROM treasury_entries WHERE id = ?', [$id])) {
+        if (!Db::fetch('SELECT id FROM treasury_entries WHERE id = ? AND group_id = ?', [$id, current_group_id()])) {
             http_response_code(404);
             exit('Запись не найдена');
         }
@@ -678,8 +698,12 @@ class TreasuryController
         // «Кому» — необязательное поле: участник (по ФИО) или введённый вручную текст
         $toUserId = 0;
         $toText = '';
+        $gid = current_group_id();
         if ($to !== '') {
-            $found = Db::fetch("SELECT id FROM users WHERE address_term || ' ' || name = ?", [$to]);
+            $found = Db::fetch(
+                "SELECT id FROM users WHERE address_term || ' ' || name = ? AND group_id = ?",
+                [$to, $gid]
+            );
             if ($found) {
                 $toUserId = (int)$found['id'];
             } else {
@@ -715,6 +739,7 @@ class TreasuryController
             'description' => $description,
             'to_user_id' => $toUserId ?: null,
             'to_text' => $toText,
+            'group_id' => $gid,
         ]);
 
         set_flash('Расход записан');
@@ -724,7 +749,7 @@ class TreasuryController
     public function deleteExpense(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        if (!Db::fetch('SELECT id FROM treasury_expenses WHERE id = ?', [$id])) {
+        if (!Db::fetch('SELECT id FROM treasury_expenses WHERE id = ? AND group_id = ?', [$id, current_group_id()])) {
             http_response_code(404);
             exit('Запись не найдена');
         }

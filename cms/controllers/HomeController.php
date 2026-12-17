@@ -5,6 +5,7 @@ class HomeController
     public function index(): void
     {
         $data = $this->meetingsData();
+        $gid = current_group_id();
 
         $sel = null;
         $selParam = get_str('sel');
@@ -88,7 +89,8 @@ class HomeController
         if ($canViewPd) {
             foreach (Db::fetchAll(
                 "SELECT id, address_term, name, avatar, birthday FROM users
-                 WHERE is_active = 1 AND personal_consent = 1"
+                 WHERE is_active = 1 AND is_approved = 1 AND personal_consent = 1 AND group_id = ?",
+                [$gid]
             ) as $u) {
                 $b = (string)$u['birthday'];
                 if ($b === '') {
@@ -135,7 +137,8 @@ class HomeController
             Db::fetchAll(
                 "SELECT name, address_term, avatar, phone, hide_phone, email, telegram, id
                  FROM users
-                 WHERE is_active = 1 AND personal_consent = 1"
+                 WHERE is_active = 1 AND is_approved = 1 AND personal_consent = 1 AND group_id = ?",
+                [$gid]
             ),
             // контакты показываем тем, у кого есть телефон (не скрыт), email или Telegram;
             // проверяем в PHP: телефон и email зашифрованы, в SQL их не отфильтровать
@@ -166,6 +169,12 @@ class HomeController
     /** Все встречи конкретного дня (YYYY-MM-DD) в хронологическом порядке. */
     private function meetingsByDate(string $date): array
     {
+        $gid = current_group_id();
+        $groupSql = $gid > 0 ? ' AND m.group_id = :gid' : '';
+        $params = [':day' => $date];
+        if ($gid > 0) {
+            $params[':gid'] = $gid;
+        }
         return Db::fetchAll(
             'SELECT m.*, p.title AS place_title, p.region, p.district, p.locality, p.street,
                     p.house, p.house_letter, p.entrance, p.floor, p.apartment, p.intercom,
@@ -178,15 +187,21 @@ class HomeController
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
              WHERE substr(m.date, 1, 10) <= :day
-               AND substr(' . meeting_end_sql('m') . ', 1, 10) >= :day
+               AND substr(' . meeting_end_sql('m') . ', 1, 10) >= :day' . $groupSql . '
              ORDER BY m.date ASC, m.id ASC',
-            [':day' => $date]
+            $params
         );
     }
 
     private function meetingsData(): array
     {
         $today = today();
+        $gid = current_group_id();
+        $groupSql = $gid > 0 ? ' AND m.group_id = :gid' : '';
+        $baseParams = [':today' => $today];
+        if ($gid > 0) {
+            $baseParams[':gid'] = $gid;
+        }
 
         $upcoming = Db::fetchAll(
             'SELECT m.*, p.title AS place_title, p.region, p.district, p.locality, p.street,
@@ -199,10 +214,10 @@ class HomeController
              FROM meetings m
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
-             WHERE ' . meeting_end_sql('m') . ' >= :today
+             WHERE ' . meeting_end_sql('m') . ' >= :today' . $groupSql . '
              ORDER BY m.date ASC, m.id DESC
              LIMIT 30',
-            [':today' => $today]
+            $baseParams
         );
 
         $past = Db::fetchAll(
@@ -216,10 +231,10 @@ class HomeController
              FROM meetings m
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
-             WHERE ' . meeting_end_sql('m') . ' < :today
+             WHERE ' . meeting_end_sql('m') . ' < :today' . $groupSql . '
              ORDER BY m.date DESC
              LIMIT 30',
-            [':today' => $today]
+            $baseParams
         );
 
         $summary = $this->withSummary(array_merge($upcoming, $past));
@@ -242,13 +257,20 @@ class HomeController
         if ($meetingIds) {
             $ids = implode(',', array_map('intval', $meetingIds));
             $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
+            $gid = current_group_id();
             $marked = [];
+            $markParams = ATTENDANCE_ROLES;
+            $groupSql = '';
+            if ($gid > 0) {
+                $groupSql = ' AND u.group_id = ?';
+                $markParams[] = $gid;
+            }
             foreach (Db::fetchAll(
                 "SELECT a.meeting_id, a.status, COUNT(*) AS cnt
                  FROM attendance a JOIN users u ON u.id = a.user_id
-                 WHERE a.meeting_id IN ($ids) AND u.role IN ($ph)
+                 WHERE a.meeting_id IN ($ids) AND u.role IN ($ph)$groupSql
                  GROUP BY a.meeting_id, a.status",
-                ATTENDANCE_ROLES
+                $markParams
             ) as $row) {
                 $marked[$row['meeting_id']][$row['status']] = (int)$row['cnt'];
             }
@@ -305,11 +327,13 @@ class HomeController
         $to = $year . '-' . str_pad((string)$month, 2, '0', STR_PAD_LEFT) . '-' . $days;
         $meetingDays = [];
         // Многодневные события отмечаем во всех днях, которые они занимают.
+        $gid = current_group_id();
         $rows = Db::fetchAll(
             'SELECT m.date, m.date_end FROM meetings m
              WHERE substr(m.date, 1, 10) <= :to
-               AND substr(' . meeting_end_sql('m') . ', 1, 10) >= :from',
-            [':from' => $from, ':to' => $to]
+               AND substr(' . meeting_end_sql('m') . ', 1, 10) >= :from'
+            . ($gid > 0 ? ' AND m.group_id = :gid' : ''),
+            [':from' => $from, ':to' => $to] + ($gid > 0 ? [':gid' => $gid] : [])
         );
         foreach ($rows as $row) {
             $dayStart = substr((string)$row['date'], 0, 10);

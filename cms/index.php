@@ -63,10 +63,17 @@ $routes = [
     'article_dismiss' => ['ArticleController', 'dismiss', ['manage_articles']],
     'article_suggest' => ['ArticleController', 'suggest', ['view_treasury', 'manage_articles']],
     'settings'        => ['SettingsController', 'index', ['manage_settings', 'manage_places', 'manage_auto_meetings']],
-    'settings_save'   => ['SettingsController', 'save', ['manage_settings', 'manage_auto_meetings']],
-    'telegram'        => ['TelegramController', 'index', ['manage_settings', 'send_broadcast']],
-    'telegram_save'   => ['TelegramController', 'save', ['manage_settings']],
-    'telegram_webhook' => ['TelegramController', 'webhook', ['manage_settings']],
+    'settings_save'   => ['SettingsController', 'save', ['manage_settings', 'manage_auto_meetings', 'manage_site']],
+    'admin'           => ['AdminController', 'index', ['manage_groups']],
+    'admin_group_edit' => ['AdminController', 'groupEdit', ['manage_groups']],
+    'admin_group_save' => ['AdminController', 'groupSave', ['manage_groups']],
+    'admin_group_select' => ['AdminController', 'groupSelect', ['manage_groups']],
+    'admin_user_move' => ['AdminController', 'userMove', ['manage_groups']],
+    'user_approve'    => ['UserController', 'approve', ['manage_users']],
+    'register'        => ['AuthController', 'register', ['public']],
+    'telegram'        => ['TelegramController', 'index', ['manage_settings', 'send_broadcast', 'manage_site']],
+    'telegram_save'   => ['TelegramController', 'save', ['manage_site']],
+    'telegram_webhook' => ['TelegramController', 'webhook', ['manage_site']],
     'telegram_send'   => ['TelegramController', 'send', ['send_broadcast']],
     'backup_cron'     => ['BackupController', 'cron', ['everyone']],
     'profile'         => ['ProfileController', 'index', ['any']],
@@ -119,7 +126,8 @@ $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 
 // Действия, меняющие состояние, принимаем только POST: иначе GET-ссылка
 // (?p=logout, ?p=telegram_save, ?p=telegram_webhook) выполнит их без CSRF-метки.
-$postOnly = ['logout', 'telegram_save', 'telegram_webhook', 'follow_sync'];
+$postOnly = ['logout', 'telegram_save', 'telegram_webhook', 'follow_sync',
+    'admin_group_save', 'admin_group_select', 'admin_user_move', 'user_approve'];
 if (!$isPost && in_array($page, $postOnly, true)) {
     http_response_code(405);
     exit('Метод не поддерживается');
@@ -153,6 +161,23 @@ if ($roles === ['public']) {
     }
 }
 
+// Страницы, для которых не нужен выбор группы (платформа, вход, профиль, справка).
+$noGroupPages = [
+    'admin', 'admin_group_edit', 'admin_group_save', 'admin_group_select', 'admin_user_move',
+    'user_approve', 'register', 'login', 'logout', 'forgot', 'reset', 'consent',
+    'profile', 'profile_save', 'font_size_save', 'help', 'settings', 'settings_save',
+    'telegram', 'telegram_save', 'telegram_webhook', 'telegram_send', 'backup_cron', 'meetings_cron',
+];
+$groupUser = Auth::user();
+if ($groupUser && !in_array($page, $noGroupPages, true) && current_group_id() <= 0) {
+    if (($groupUser['role'] ?? '') === 'Администратор') {
+        set_flash('Выберите группу для просмотра', 'info');
+        redirect(url('admin'));
+    }
+    set_flash('Учётная запись не привязана к группе. Обратитесь к Старшему.', 'danger');
+    redirect(url('login'));
+}
+
 if ($isPost) {
     csrf_check();
 
@@ -183,6 +208,11 @@ if ($isPost) {
         'forgot' => 'forgot',
         'reset' => 'reset',
         'logout' => 'logout',
+        'register' => 'register',
+        'admin_group_save' => 'groupSave',
+        'admin_group_select' => 'groupSelect',
+        'admin_user_move' => 'userMove',
+        'user_approve' => 'approve',
         'meeting_delete' => 'delete',
         'place_delete' => 'delete',
         'photo_delete' => 'deletePhoto',

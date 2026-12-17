@@ -5,7 +5,7 @@ class ChecklistController
     public function save(): void
     {
         $meetingId = (int)($_POST['meeting_id'] ?? 0);
-        if (!Db::fetch('SELECT id FROM meetings WHERE id = ?', [$meetingId])) {
+        if (!Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])) {
             http_response_code(404);
             exit('Встреча не найдена');
         }

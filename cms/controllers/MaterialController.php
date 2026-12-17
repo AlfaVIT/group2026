@@ -17,8 +17,9 @@ class MaterialController
         }
         $page = max(1, (int)($_GET['page'] ?? 1));
 
-        $where = [];
-        $params = [];
+        $gid = current_group_id();
+        $where = ['m.group_id = ?'];
+        $params = [$gid];
         if ($tag !== '') {
             $where[] = 'm.tag = ?';
             $params[] = $tag;
@@ -27,7 +28,7 @@ class MaterialController
             $where[] = 'm.user_id = ?';
             $params[] = $author;
         }
-        $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
 
         $materials = Db::fetchAll(
             "SELECT m.*, u.address_term AS author_term, u.name AS author_name,
@@ -64,16 +65,21 @@ class MaterialController
         $page = min($page, $totalPages);
         $materials = array_slice($materials, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
 
-        $tags = array_column(Db::fetchAll("SELECT DISTINCT tag FROM materials WHERE tag != '' ORDER BY tag"), 'tag');
+        $tags = array_column(Db::fetchAll(
+            "SELECT DISTINCT tag FROM materials WHERE tag != '' AND group_id = ? ORDER BY tag",
+            [$gid]
+        ), 'tag');
         $authors = sort_by_name(Db::fetchAll(
             'SELECT DISTINCT u.id, u.address_term, u.name
-             FROM materials m JOIN users u ON u.id = m.user_id'
+             FROM materials m JOIN users u ON u.id = m.user_id
+             WHERE m.group_id = ?',
+            [$gid]
         ));
 
         $editMaterial = null;
         $edit = (int)($_GET['edit'] ?? 0);
         if ($edit) {
-            $candidate = Db::fetch('SELECT * FROM materials WHERE id = ?', [$edit]);
+            $candidate = Db::fetch('SELECT * FROM materials WHERE id = ? AND group_id = ?', [$edit, $gid]);
             if ($candidate && (Auth::can('manage_materials')
                     || (Auth::can('materials') && (int)$candidate['user_id'] === (int)Auth::id()))) {
                 $editMaterial = $candidate;
@@ -102,7 +108,8 @@ class MaterialController
     public function save(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        $existing = $id ? Db::fetch('SELECT * FROM materials WHERE id = ?', [$id]) : null;
+        $gid = current_group_id();
+        $existing = $id ? Db::fetch('SELECT * FROM materials WHERE id = ? AND group_id = ?', [$id, $gid]) : null;
         if ($id && !$existing) {
             http_response_code(404);
             exit('Материал не найден');
@@ -172,6 +179,7 @@ class MaterialController
             set_flash('Материал обновлён');
         } else {
             $data['user_id'] = Auth::id();
+            $data['group_id'] = $gid;
             $data['created_at'] = date('Y-m-d H:i:s');
             Db::insert('materials', $data);
             set_flash('Материал размещён');
@@ -182,7 +190,7 @@ class MaterialController
     public function delete(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        $material = Db::fetch('SELECT * FROM materials WHERE id = ?', [$id]);
+        $material = Db::fetch('SELECT * FROM materials WHERE id = ? AND group_id = ?', [$id, current_group_id()]);
         if (!$material) {
             http_response_code(404);
             exit('Материал не найден');

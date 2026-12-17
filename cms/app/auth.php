@@ -6,6 +6,7 @@ class Auth
     private const REMEMBER_DAYS = 30;
 
     private static ?array $user = null;
+    private static string $lastError = '';
 
     public static function check(): bool
     {
@@ -20,7 +21,14 @@ class Auth
         if (empty($_SESSION['uid'])) {
             return null;
         }
-        self::$user = Db::fetch('SELECT * FROM users WHERE id = ? AND is_active = 1', [$_SESSION['uid']]) ?: null;
+        $u = Db::fetch(
+            'SELECT * FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1',
+            [$_SESSION['uid']]
+        ) ?: null;
+        if ($u && self::login_block_reason($u) !== '') {
+            $u = null;
+        }
+        self::$user = $u;
         return self::$user;
     }
 
@@ -30,8 +38,33 @@ class Auth
         return $u ? (int)$u['id'] : null;
     }
 
+    /** Почему пользователь не может войти/оставаться в системе ('' — можно). */
+    public static function login_block_reason(array $user): string
+    {
+        $role = (string)($user['role'] ?? '');
+        if (!$user['is_active']) {
+            return 'Аккаунт отключён. Обратитесь к Старшему.';
+        }
+        if ($role === 'Администратор') {
+            return '';
+        }
+        if (empty($user['is_approved'])) {
+            return 'Регистрация ещё не подтверждена Старшим.';
+        }
+        $gid = (int)($user['group_id'] ?? 0);
+        if ($gid <= 0) {
+            return 'Учётная запись не привязана к группе. Обратитесь к Старшему.';
+        }
+        $group = Db::fetch('SELECT is_active FROM groups WHERE id = ?', [$gid]);
+        if (!$group || !$group['is_active']) {
+            return 'Группа не активна. Обратитесь к Администратору.';
+        }
+        return '';
+    }
+
     public static function attempt(string $identifier, string $password): bool
     {
+        self::$lastError = '';
         // SQLite lower() не понимает кириллицу, поэтому нормализуем в PHP:
         // иначе «Иван» не найдёт сохранённый логин «иван»
         $identifier = mb_strtolower(trim($identifier));
@@ -39,13 +72,30 @@ class Auth
         if (!$user || !password_verify($password, $user['password_hash'])) {
             return false;
         }
-        if (!$user['is_active']) {
+        $blocked = self::login_block_reason($user);
+        if ($blocked !== '') {
+            self::$lastError = $blocked;
             return false;
         }
-        session_regenerate_id(true);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
         $_SESSION['uid'] = (int)$user['id'];
+        unset($_SESSION['admin_group']);
         self::$user = null;
         return true;
+    }
+
+    public static function lastError(): string
+    {
+        return self::$lastError;
+    }
+
+    /** Сбросить кеш текущего пользователя (например, после смены данных в тестах). */
+    public static function reset(): void
+    {
+        self::$user = null;
+        self::$lastError = '';
     }
 
     public static function logout(): void
@@ -115,7 +165,7 @@ class Auth
         $token = $m[2];
         try {
             $row = Db::fetch(
-                'SELECT id, remember_token, remember_expires FROM users WHERE id = ? AND is_active = 1',
+                'SELECT id, remember_token, remember_expires, is_active, is_approved, role, group_id FROM users WHERE id = ? AND is_active = 1',
                 [$userId]
             );
         } catch (Throwable $e) {
@@ -125,11 +175,14 @@ class Auth
         $expires = (string)($row['remember_expires'] ?? '');
         if (!$row || (string)$row['remember_token'] === ''
             || $expires === '' || $expires < date('Y-m-d H:i:s')
-            || !hash_equals((string)$row['remember_token'], hash('sha256', $token))) {
+            || !hash_equals((string)$row['remember_token'], hash('sha256', $token))
+            || self::login_block_reason($row) !== '') {
             self::clearRemember($row ? $userId : null);
             return;
         }
-        session_regenerate_id(true);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
         $_SESSION['uid'] = $userId;
         self::$user = null;
         // скользящее окно: продлеваем токен при каждом восстановлении
@@ -141,6 +194,9 @@ class Auth
         $u = self::user();
         if (!$u) {
             return false;
+        }
+        if (($u['role'] ?? '') === 'Администратор') {
+            return true;
         }
         $roles = PERMISSIONS[$permission] ?? [];
         return in_array($u['role'], $roles, true);

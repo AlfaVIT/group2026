@@ -16,8 +16,8 @@ class MeetingController
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users u ON u.id = p.owner_id
              LEFT JOIN users su ON su.id = m.senior_user_id
-             WHERE m.id = ?',
-            [$id]
+             WHERE m.id = ? AND m.group_id = ?',
+            [$id, current_group_id()]
         );
 
         if (!$meeting) {
@@ -97,7 +97,8 @@ class MeetingController
         $activeUsers = [];
         if (Auth::can('view_attendance') || Auth::can('assign_roles')) {
             $activeUsers = sort_by_name(Db::fetchAll(
-                'SELECT id, address_term, name FROM users WHERE is_active = 1'
+                'SELECT id, address_term, name FROM users WHERE is_active = 1 AND is_approved = 1 AND group_id = ?',
+                [current_group_id()]
             ));
         }
 
@@ -178,8 +179,9 @@ class MeetingController
     public function edit(): void
     {
         $id = (int)($_GET['id'] ?? 0);
+        $gid = current_group_id();
         $meeting = $id
-            ? Db::fetch('SELECT * FROM meetings WHERE id = ?', [$id])
+            ? Db::fetch('SELECT * FROM meetings WHERE id = ? AND group_id = ?', [$id, $gid])
             : null;
 
         if ($id && !$meeting) {
@@ -189,12 +191,18 @@ class MeetingController
         }
 
         $tags = unique_labels(array_column(
-            Db::fetchAll("SELECT tag FROM meetings WHERE tag != ''"),
+            Db::fetchAll("SELECT tag FROM meetings WHERE tag != '' AND group_id = ?", [$gid]),
             'tag'
         ));
-        $usedTypes = array_column(Db::fetchAll("SELECT meeting_type FROM meetings WHERE meeting_type != ''"), 'meeting_type');
+        $usedTypes = array_column(
+            Db::fetchAll("SELECT meeting_type FROM meetings WHERE meeting_type != '' AND group_id = ?", [$gid]),
+            'meeting_type'
+        );
         $meetingTypes = unique_labels(array_merge(MEETING_TYPE_PRESETS, $usedTypes));
-        $guestUsers = sort_by_name(Db::fetchAll("SELECT id, address_term, name FROM users WHERE role = 'Гость' AND is_active = 1"));
+        $guestUsers = sort_by_name(Db::fetchAll(
+            "SELECT id, address_term, name FROM users WHERE role = 'Гость' AND is_active = 1 AND is_approved = 1 AND group_id = ?",
+            [$gid]
+        ));
         $prev = $_SESSION['meeting_form'] ?? null;
         unset($_SESSION['meeting_form']);
 
@@ -239,8 +247,8 @@ class MeetingController
         // показываем всегда, чтобы редактирование не теряло место
         $currentPlaceId = (int)($data['place_id'] ?? 0);
         $places = Db::fetchAll(
-            'SELECT * FROM places WHERE is_active = 1 OR id = ? ORDER BY title',
-            [$currentPlaceId]
+            'SELECT * FROM places WHERE group_id = ? AND (is_active = 1 OR id = ?) ORDER BY title',
+            [$gid, $currentPlaceId]
         );
 
         $guestIds = array_values(array_filter(
@@ -253,17 +261,17 @@ class MeetingController
         if ($id) {
             $presentMembers = sort_by_name(Db::fetchAll(
                 "SELECT id, address_term, name FROM users
-                 WHERE is_active = 1 AND role IN ($ph)
+                 WHERE is_active = 1 AND is_approved = 1 AND group_id = ? AND role IN ($ph)
                    AND EXISTS (SELECT 1 FROM attendance a
                                WHERE a.meeting_id = ? AND a.user_id = users.id
                                  AND a.status = 'present')",
-                array_merge(ATTENDANCE_ROLES, [$id])
+                array_merge([$gid], ATTENDANCE_ROLES, [$id])
             ));
         } else {
             $presentMembers = sort_by_name(Db::fetchAll(
                 "SELECT id, address_term, name FROM users
-                 WHERE is_active = 1 AND role IN ($ph)",
-                ATTENDANCE_ROLES
+                 WHERE is_active = 1 AND is_approved = 1 AND group_id = ? AND role IN ($ph)",
+                array_merge([$gid], ATTENDANCE_ROLES)
             ));
         }
         foreach (array_merge($presentMembers, $guestUsers) as $cu) {
@@ -271,7 +279,7 @@ class MeetingController
         }
         $curSenior = (int)($data['senior_user_id'] ?? 0);
         if ($curSenior && !isset($seniorCandidates[$curSenior])) {
-            $su = Db::fetch('SELECT id, address_term, name FROM users WHERE id = ?', [$curSenior]);
+            $su = Db::fetch('SELECT id, address_term, name FROM users WHERE id = ? AND group_id = ?', [$curSenior, $gid]);
             if ($su) {
                 $seniorCandidates[(int)$su['id']] = $su;
             }
@@ -362,12 +370,16 @@ class MeetingController
         $parentId = (int)post('parent_id', 0);
 
         $errors = [];
+        $gid = current_group_id();
         $guestIds = array_values(array_unique(array_map('intval', (array)post('guests', []))));
         if ($guestIds) {
             $ph = implode(',', array_fill(0, count($guestIds), '?'));
             $validIds = array_flip(array_map(
                 'intval',
-                array_column(Db::fetchAll("SELECT id FROM users WHERE role = 'Гость' AND id IN ($ph)", $guestIds), 'id')
+                array_column(Db::fetchAll(
+                    "SELECT id FROM users WHERE role = 'Гость' AND group_id = ? AND id IN ($ph)",
+                    array_merge([$gid], $guestIds)
+                ), 'id')
             ));
             foreach ($guestIds as $gid) {
                 if (!isset($validIds[$gid])) {
@@ -406,21 +418,24 @@ class MeetingController
             $errors[] = 'Ссылка на трансляцию должна начинаться с http:// или https://';
         }
         if ($placeId) {
-            $placeRow = Db::fetch('SELECT id, is_active FROM places WHERE id = ?', [$placeId]);
+            $placeRow = Db::fetch('SELECT id, is_active FROM places WHERE id = ? AND group_id = ?', [$placeId, $gid]);
             if (!$placeRow) {
                 $errors[] = 'Указанное место не найдено';
             } elseif (!(int)$placeRow['is_active']) {
                 // место могло быть деактивировано уже после создания встречи —
                 // такую встречу разрешаем сохранить с прежним местом
                 $currentPlaceId = $id
-                    ? (int)(Db::value('SELECT place_id FROM meetings WHERE id = ?', [$id]) ?? 0)
+                    ? (int)(Db::value('SELECT place_id FROM meetings WHERE id = ? AND group_id = ?', [$id, $gid]) ?? 0)
                     : 0;
                 if ($currentPlaceId !== $placeId) {
                     $errors[] = 'Выбранное место встречи неактивно';
                 }
             }
         }
-        if ($seniorUserId && !Db::fetch('SELECT id FROM users WHERE id = ? AND is_active = 1', [$seniorUserId])) {
+        if ($seniorUserId && !Db::fetch(
+            'SELECT id FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1 AND group_id = ?',
+            [$seniorUserId, $gid]
+        )) {
             $errors[] = 'Указан некорректный старший на встрече';
         }
 
@@ -492,13 +507,14 @@ class MeetingController
         ];
 
         if ($id) {
-            if (!Db::fetch('SELECT id FROM meetings WHERE id = ?', [$id])) {
+            if (!Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$id, $gid])) {
                 http_response_code(404);
                 exit('Встреча не найдена');
             }
             Db::update('meetings', $data, ['id' => $id]);
             $meetingId = $id;
         } else {
+            $data['group_id'] = $gid;
             $meetingId = Db::insert('meetings', $data);
         }
 
@@ -509,7 +525,7 @@ class MeetingController
     public function delete(): void
     {
         $id = (int)($_POST['id'] ?? 0);
-        if (!Db::fetch('SELECT id FROM meetings WHERE id = ?', [$id])) {
+        if (!Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$id, current_group_id()])) {
             http_response_code(404);
             exit('Встреча не найдена');
         }
@@ -541,8 +557,8 @@ class MeetingController
              FROM meetings m
              LEFT JOIN places p ON p.id = m.place_id
              LEFT JOIN users su ON su.id = m.senior_user_id
-             WHERE m.id = ?',
-            [$id]
+             WHERE m.id = ? AND m.group_id = ?',
+            [$id, current_group_id()]
         );
         if (!$meeting) {
             http_response_code(404);

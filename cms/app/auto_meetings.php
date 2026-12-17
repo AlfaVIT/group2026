@@ -22,9 +22,14 @@ const AUTO_MEETINGS_DEFAULT_TIME = '19:00';
  * Расписание «день недели → время» из настроек.
  * Ключи — номера дней 1..7 (1 = понедельник), значения — 'ЧЧ:ММ'.
  */
-function auto_meetings_schedule(): array
+function auto_meetings_schedule(?int $groupId = null): array
 {
-    $raw = json_decode((string)Setting::get('meetings_auto_schedule', '{}'), true);
+    $gid = $groupId ?? current_group_id();
+    $rawSetting = $gid > 0 ? group_setting_get($gid, 'meetings_auto_schedule') : null;
+    if ($rawSetting === null) {
+        $rawSetting = (string)Setting::get('meetings_auto_schedule', '{}');
+    }
+    $raw = json_decode($rawSetting, true);
     $schedule = [];
     if (is_array($raw)) {
         foreach ($raw as $day => $time) {
@@ -43,23 +48,35 @@ function auto_meetings_schedule(): array
     return $schedule;
 }
 
-/** Настройки механизма: включён и расписание по дням недели. */
-function auto_meetings_settings(): array
+/** Настройки механизма: включён и расписание по дням недели (для группы). */
+function auto_meetings_settings(?int $groupId = null): array
 {
+    $gid = $groupId ?? current_group_id();
+    $enabled = $gid > 0 ? group_setting_get($gid, 'meetings_auto_enabled') : null;
+    if ($enabled === null) {
+        $enabled = (string)Setting::get('meetings_auto_enabled', '0') === '1' ? '1' : '0';
+    }
     return [
-        'enabled'  => (string)Setting::get('meetings_auto_enabled', '0') === '1',
-        'schedule' => auto_meetings_schedule(),
+        'enabled'  => $enabled === '1',
+        'schedule' => auto_meetings_schedule($gid),
     ];
 }
 
-/** Есть ли уже встреча на этот календарный день (время не важно). */
-function auto_meetings_day_taken(string $ymd): bool
+/** Есть ли уже встреча на этот календарный день в группе (время не важно). */
+function auto_meetings_day_taken(string $ymd, ?int $groupId = null): bool
 {
+    $gid = $groupId ?? current_group_id();
+    $params = [$ymd, $ymd];
+    $groupSql = '';
+    if ($gid > 0) {
+        $groupSql = ' AND group_id = ?';
+        $params[] = $gid;
+    }
     return (int)(Db::value(
-        'SELECT COUNT(*) FROM meetings
+        "SELECT COUNT(*) FROM meetings
          WHERE substr(date, 1, 10) <= ?
-           AND substr(COALESCE(NULLIF(date_end, \'\'), date), 1, 10) >= ?',
-        [$ymd, $ymd]
+           AND substr(COALESCE(NULLIF(date_end, ''), date), 1, 10) >= ?$groupSql",
+        $params
     ) ?? 0) > 0;
 }
 
@@ -71,9 +88,10 @@ function auto_meetings_day_taken(string $ymd): bool
  *
  * @return array{ok: bool, status: string, message: string, created: string[]}
  */
-function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings = null): array
+function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings = null, ?int $groupId = null): array
 {
-    $s = $settings ?? auto_meetings_settings();
+    $gid = $groupId ?? current_group_id();
+    $s = $settings ?? auto_meetings_settings($gid);
     if (empty($s['enabled'])) {
         return ['ok' => true, 'status' => 'disabled', 'message' => 'Автосоздание встреч выключено', 'created' => []];
     }
@@ -105,7 +123,7 @@ function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings
         if ($meetingTs === false || $meetingTs <= $now) {
             continue; // время уже прошло — создавать нечего
         }
-        if (auto_meetings_day_taken($ymd)) {
+        if (auto_meetings_day_taken($ymd, $gid)) {
             continue; // на этот день встреча уже есть
         }
 
@@ -115,6 +133,7 @@ function auto_meetings_run(bool $dry = false, ?int $now = null, ?array $settings
                 'date' => $date,
                 'meeting_type' => 'Встреча группы',
                 'service_type' => meeting_default_service_type($date),
+                'group_id' => $gid > 0 ? $gid : 1,
             ]);
         }
         $created[] = $ymd;

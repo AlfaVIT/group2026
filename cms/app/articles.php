@@ -25,6 +25,12 @@ class Article
             : ['treasury_entries', 'purpose'];
     }
 
+    /** Группа, к которой относится справочник (0 — вне контекста → группа по умолчанию 1). */
+    private static function gid(): int
+    {
+        return current_group_id() ?: 1;
+    }
+
     public static function isValidKind(string $kind): bool
     {
         return isset(self::KINDS[$kind]);
@@ -33,8 +39,9 @@ class Article
     /** @return array<int, array> */
     public static function all(?string $kind = null, bool $withArchived = true): array
     {
-        $where = [];
-        $params = [];
+        $gid = self::gid();
+        $where = ['group_id = ?'];
+        $params = [$gid];
         if ($kind !== null) {
             $where[] = 'kind = ?';
             $params[] = $kind;
@@ -42,8 +49,7 @@ class Article
         if (!$withArchived) {
             $where[] = 'archived = 0';
         }
-        $sql = 'SELECT * FROM treasury_articles'
-            . ($where ? ' WHERE ' . implode(' AND ', $where) : '');
+        $sql = 'SELECT * FROM treasury_articles WHERE ' . implode(' AND ', $where);
         $rows = Db::fetchAll($sql, $params);
         usort($rows, fn($a, $b) => mb_strtolower($a['name']) <=> mb_strtolower($b['name']));
         return $rows;
@@ -57,7 +63,7 @@ class Article
 
     public static function find(int $id): ?array
     {
-        return Db::fetch('SELECT * FROM treasury_articles WHERE id = ?', [$id]);
+        return Db::fetch('SELECT * FROM treasury_articles WHERE id = ? AND group_id = ?', [$id, self::gid()]);
     }
 
     /**
@@ -71,15 +77,16 @@ class Article
             return '';
         }
         $key = article_key($name);
-        $row = Db::fetch('SELECT * FROM treasury_articles WHERE kind = ? AND key = ?', [$kind, $key]);
+        $gid = self::gid();
+        $row = Db::fetch('SELECT * FROM treasury_articles WHERE group_id = ? AND kind = ? AND key = ?', [$gid, $kind, $key]);
         if ($row) {
             return $row['name'];
         }
         try {
-            Db::insert('treasury_articles', ['kind' => $kind, 'key' => $key, 'name' => $name]);
+            Db::insert('treasury_articles', ['group_id' => $gid, 'kind' => $kind, 'key' => $key, 'name' => $name]);
         } catch (Throwable $e) {
             // гонка: статью уже создал параллельный запрос
-            $row = Db::fetch('SELECT name FROM treasury_articles WHERE kind = ? AND key = ?', [$kind, $key]);
+            $row = Db::fetch('SELECT name FROM treasury_articles WHERE group_id = ? AND kind = ? AND key = ?', [$gid, $kind, $key]);
             return $row ? $row['name'] : $name;
         }
         return $name;
@@ -99,10 +106,11 @@ class Article
             return 'Название статьи — не длиннее 100 символов';
         }
         $key = article_key($name);
-        if (Db::fetch('SELECT id FROM treasury_articles WHERE kind = ? AND key = ?', [$kind, $key])) {
+        $gid = self::gid();
+        if (Db::fetch('SELECT id FROM treasury_articles WHERE group_id = ? AND kind = ? AND key = ?', [$gid, $kind, $key])) {
             return 'Такая статья уже есть в справочнике';
         }
-        Db::insert('treasury_articles', ['kind' => $kind, 'key' => $key, 'name' => $name]);
+        Db::insert('treasury_articles', ['group_id' => $gid, 'kind' => $kind, 'key' => $key, 'name' => $name]);
         return null;
     }
 
@@ -117,17 +125,21 @@ class Article
         if (mb_strlen($name) < 2) {
             return 'Название статьи — не короче 2 символов';
         }
+        $gid = self::gid();
         $key = article_key($name);
-        if (Db::fetch('SELECT id FROM treasury_articles WHERE kind = ? AND key = ? AND id != ?', [$row['kind'], $key, $id])) {
+        if (Db::fetch(
+            'SELECT id FROM treasury_articles WHERE group_id = ? AND kind = ? AND key = ? AND id != ?',
+            [$gid, $row['kind'], $key, $id]
+        )) {
             return 'Статья с таким названием уже есть — объедините их, а не переименовывайте';
         }
         if ($name === $row['name']) {
             return null;
         }
         [$table, $column] = self::storage($row['kind']);
-        foreach (Db::fetchAll("SELECT DISTINCT $column AS value FROM $table") as $v) {
+        foreach (Db::fetchAll("SELECT DISTINCT $column AS value FROM $table WHERE group_id = ?", [$gid]) as $v) {
             if (article_key((string)$v['value']) === $row['key']) {
-                Db::q("UPDATE $table SET $column = ? WHERE $column = ?", [$name, (string)$v['value']]);
+                Db::q("UPDATE $table SET $column = ? WHERE $column = ? AND group_id = ?", [$name, (string)$v['value'], $gid]);
             }
         }
         Db::update('treasury_articles', ['name' => $name, 'key' => $key, 'archived' => 0], ['id' => $id]);
@@ -135,8 +147,8 @@ class Article
             // отметки «это разные статьи» привязаны к прежнему ключу — после
             // переименования пара снова всплыла бы в «Похожих статьях»
             Db::q(
-                'DELETE FROM treasury_article_pairs WHERE kind = ? AND (key_a = ? OR key_b = ?)',
-                [$row['kind'], $row['key'], $row['key']]
+                'DELETE FROM treasury_article_pairs WHERE group_id = ? AND kind = ? AND (key_a = ? OR key_b = ?)',
+                [$gid, $row['kind'], $row['key'], $row['key']]
             );
         }
         return null;
@@ -165,8 +177,8 @@ class Article
         }
         Db::delete('treasury_articles', ['id' => $id]);
         Db::q(
-            'DELETE FROM treasury_article_pairs WHERE kind = ? AND (key_a = ? OR key_b = ?)',
-            [$row['kind'], $row['key'], $row['key']]
+            'DELETE FROM treasury_article_pairs WHERE group_id = ? AND kind = ? AND (key_a = ? OR key_b = ?)',
+            [self::gid(), $row['kind'], $row['key'], $row['key']]
         );
         return null;
     }
@@ -182,10 +194,11 @@ class Article
         if ((int)$from['id'] === (int)$to['id'] || $from['kind'] !== $to['kind']) {
             return 'Объединять можно только две разные статьи одного вида';
         }
+        $gid = self::gid();
         [$table, $column] = self::storage($from['kind']);
-        foreach (Db::fetchAll("SELECT DISTINCT $column AS value FROM $table") as $v) {
+        foreach (Db::fetchAll("SELECT DISTINCT $column AS value FROM $table WHERE group_id = ?", [$gid]) as $v) {
             if (article_key((string)$v['value']) === $from['key']) {
-                Db::q("UPDATE $table SET $column = ? WHERE $column = ?", [$to['name'], (string)$v['value']]);
+                Db::q("UPDATE $table SET $column = ? WHERE $column = ? AND group_id = ?", [$to['name'], (string)$v['value'], $gid]);
             }
         }
         Db::delete('treasury_articles', ['id' => $fromId]);
@@ -193,8 +206,8 @@ class Article
         // она снова должна быть доступна для выбора
         Db::update('treasury_articles', ['archived' => 0], ['id' => $toId]);
         Db::q(
-            'DELETE FROM treasury_article_pairs WHERE kind = ? AND (key_a = ? OR key_b = ?)',
-            [$from['kind'], $from['key'], $from['key']]
+            'DELETE FROM treasury_article_pairs WHERE group_id = ? AND kind = ? AND (key_a = ? OR key_b = ?)',
+            [$gid, $from['kind'], $from['key'], $from['key']]
         );
         return null;
     }
@@ -202,12 +215,14 @@ class Article
     /** Сколько записей и на какую сумму ссылается статья. */
     public static function usage(array $article): array
     {
+        $gid = self::gid();
         [$table, $column] = self::storage($article['kind']);
         // amount зашифрован: SUM()/GROUP BY в SQL по нему не работают.
         // Считаем один раз за запрос — страница спрашивает это для каждой статьи.
-        if (!isset(self::$usageCache[$table])) {
+        $cacheKey = $table . ':' . $gid;
+        if (!isset(self::$usageCache[$cacheKey])) {
             $cache = [];
-            foreach (Db::fetchAll("SELECT $column AS value, amount FROM $table") as $r) {
+            foreach (Db::fetchAll("SELECT $column AS value, amount FROM $table WHERE group_id = ?", [$gid]) as $r) {
                 $key = article_key((string)$r['value']);
                 if ($key === '') {
                     continue;
@@ -215,9 +230,9 @@ class Article
                 $cache[$key]['count'] = ($cache[$key]['count'] ?? 0) + 1;
                 $cache[$key]['sum'] = ($cache[$key]['sum'] ?? 0) + amount_cents($r['amount']);
             }
-            self::$usageCache[$table] = $cache;
+            self::$usageCache[$cacheKey] = $cache;
         }
-        $row = self::$usageCache[$table][$article['key']] ?? ['count' => 0, 'sum' => 0];
+        $row = self::$usageCache[$cacheKey][$article['key']] ?? ['count' => 0, 'sum' => 0];
         return ['count' => (int)$row['count'], 'sum' => cents_amount((int)$row['sum'])];
     }
 
@@ -277,10 +292,11 @@ class Article
         if ($keyA === $keyB) {
             return;
         }
+        $gid = self::gid();
         [$a, $b] = strcmp($keyA, $keyB) < 0 ? [$keyA, $keyB] : [$keyB, $keyA];
         Db::q(
-            'INSERT OR IGNORE INTO treasury_article_pairs (kind, key_a, key_b) VALUES (?, ?, ?)',
-            [$kind, $a, $b]
+            'INSERT OR IGNORE INTO treasury_article_pairs (group_id, kind, key_a, key_b) VALUES (?, ?, ?, ?)',
+            [$gid, $kind, $a, $b]
         );
     }
 
@@ -288,8 +304,8 @@ class Article
     {
         [$a, $b] = strcmp($keyA, $keyB) < 0 ? [$keyA, $keyB] : [$keyB, $keyA];
         return (bool)Db::value(
-            'SELECT 1 FROM treasury_article_pairs WHERE kind = ? AND key_a = ? AND key_b = ?',
-            [$kind, $a, $b]
+            'SELECT 1 FROM treasury_article_pairs WHERE group_id = ? AND kind = ? AND key_a = ? AND key_b = ?',
+            [self::gid(), $kind, $a, $b]
         );
     }
 

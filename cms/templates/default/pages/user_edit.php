@@ -40,9 +40,19 @@ $bNoYear = isset($data['birthday_no_year'])
 
             <div class="input-group mb-3">
                 <label class="input-group-text bg-transparent" for="role">Роль</label>
+                <?php
+                $isAdminActorView = $isAdminActor ?? Auth::can('manage_groups');
+                $currentRole = (string)($data['role'] ?? 'СестраБрат');
+                $roleOptions = $isAdminActorView
+                    ? ROLES
+                    : array_values(array_diff(ROLES, ['Администратор', 'Старший']));
+                if (!in_array($currentRole, $roleOptions, true) && in_array($currentRole, ROLES, true)) {
+                    $roleOptions[] = $currentRole;
+                }
+                ?>
                 <select class="form-select" id="role" name="role">
-                    <?php foreach (ROLES as $role): ?>
-                        <option value="<?= e($role) ?>" <?= ($data['role'] ?? 'СестраБрат') === $role ? 'selected' : '' ?>>
+                    <?php foreach ($roleOptions as $role): ?>
+                        <option value="<?= e($role) ?>" <?= $currentRole === $role ? 'selected' : '' ?>>
                             <?= e($role) ?>
                         </option>
                     <?php endforeach; ?>
@@ -54,6 +64,21 @@ $bNoYear = isset($data['birthday_no_year'])
                 <label class="input-group-text bg-transparent" for="is_active">Активен</label>
             </div>
 
+            <?php if (!empty($allGroups)): ?>
+                <?php $dataGid = (int)($data['group_id'] ?? current_group_id()); ?>
+                <div class="input-group mb-3">
+                    <label class="input-group-text bg-transparent" for="user_group_id">Группа</label>
+                    <select class="form-select" id="user_group_id" name="group_id">
+                        <option value="0" <?= $dataGid === 0 ? 'selected' : '' ?>>— без группы (только для Администратора) —</option>
+                        <?php foreach ($allGroups as $gOpt): ?>
+                            <option value="<?= (int)$gOpt['id'] ?>" <?= $dataGid === (int)$gOpt['id'] ? 'selected' : '' ?>>
+                                <?= e($gOpt['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            <?php endif; ?>
+
             <div class="input-group mb-3">
                 <label class="input-group-text bg-transparent" for="login">Логин</label>
                 <input class="form-control" type="text" id="login" name="login" maxlength="64"
@@ -63,6 +88,9 @@ $bNoYear = isset($data['birthday_no_year'])
             <div class="form-text mb-3" style="margin-top:-0.75rem;">
                 По логину или email участник входит на сайт. Для неактивных пользователей логин и пароль можно оставить
                 пустыми: при активации учётной записи потребуется указать логин и пароль.
+                <?php if (!($isAdminActor ?? false) && isset($groupName) && $groupName !== ''): ?>
+                    <br>Группа: <?= e($groupName) ?>. Роль «Старший» назначает Администратор в разделе «Администрирование».
+                <?php endif; ?>
             </div>
 
             <div class="input-group mb-3">

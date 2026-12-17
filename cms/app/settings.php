@@ -64,10 +64,26 @@ class Setting
         return in_array($theme, THEMES, true) ? $theme : DEFAULT_THEME;
     }
 
-    /** Общая ссылка на трансляцию: используется во встречах без своей ссылки. */
-    public static function streamUrl(): string
+    /**
+     * Настройка своей группы (групповые настройки) или общая, если группа не
+     * выбрана (например, CLI/тесты без входа). Пустое значение — берём общую.
+     */
+    private static function groupOrGlobal(?int $groupId, string $key, string $default): string
     {
-        return trim((string)self::get('stream_url', ''));
+        $gid = $groupId ?? current_group_id();
+        if ($gid > 0) {
+            $v = group_setting_get($gid, $key);
+            if ($v !== null) {
+                return $v;
+            }
+        }
+        return (string)self::get($key, $default);
+    }
+
+    /** Общая ссылка на трансляцию: используется во встречах без своей ссылки. */
+    public static function streamUrl(?int $groupId = null): string
+    {
+        return trim(self::groupOrGlobal($groupId, 'stream_url', ''));
     }
 
     /**
@@ -97,9 +113,9 @@ class Setting
      * Финансовый раздел сайта (страница «Казна», статьи и расходы по встречам).
      * Пока настройка не задана, раздел считается включённым — как было до её появления.
      */
-    public static function financeEnabled(): bool
+    public static function financeEnabled(?int $groupId = null): bool
     {
-        return (string)self::get('finance_enabled', '1') !== '0';
+        return self::groupOrGlobal($groupId, 'finance_enabled', '1') !== '0';
     }
 
     /**
@@ -108,9 +124,32 @@ class Setting
      *  - 'all' — все присутствуют: все участники + гости − отметившиеся
      *    отсутствующими и онлайн.
      */
-    public static function participantsCountMode(): string
+    public static function participantsCountMode(?int $groupId = null): string
     {
-        $mode = (string)self::get('participants_count_mode', 'present');
+        $mode = self::groupOrGlobal($groupId, 'participants_count_mode', 'present');
         return in_array($mode, ['present', 'all'], true) ? $mode : 'present';
     }
+}
+
+/** Значение настройки группы (null — ключа нет). */
+function group_setting_get(int $groupId, string $key): ?string
+{
+    if ($groupId <= 0) {
+        return null;
+    }
+    $v = Db::value('SELECT value FROM group_settings WHERE group_id = ? AND key = ?', [$groupId, $key]);
+    return $v === null ? null : (string)$v;
+}
+
+/** Записать настройку группы. */
+function group_setting_set(int $groupId, string $key, string $value): void
+{
+    if ($groupId <= 0) {
+        return;
+    }
+    Db::q(
+        'INSERT INTO group_settings (group_id, key, value) VALUES (?, ?, ?)
+         ON CONFLICT(group_id, key) DO UPDATE SET value = excluded.value',
+        [$groupId, $key, $value]
+    );
 }

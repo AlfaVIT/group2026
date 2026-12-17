@@ -2,6 +2,22 @@
 
 class UserController
 {
+    private static function actorIsAdmin(): bool
+    {
+        $u = Auth::user();
+        return $u && ($u['role'] ?? '') === 'Администратор';
+    }
+
+    /** Пользователь своей группы (для Администратора — группы в контексте). */
+    private static function scopedUser(int $id, string $columns = '*'): ?array
+    {
+        $gid = current_group_id();
+        if ($id <= 0 || $gid <= 0) {
+            return null;
+        }
+        return Db::fetch("SELECT $columns FROM users WHERE id = ? AND group_id = ?", [$id, $gid]);
+    }
+
     /**
      * Карточка участника: крупный аватар, имя, контакты и дата рождения.
      * AJAX-запрос получает фрагмент для модального окна, обычный — отдельную страницу.
@@ -11,11 +27,12 @@ class UserController
     public function card(): void
     {
         $id = (int)($_GET['id'] ?? 0);
+        $gid = current_group_id();
         $user = $id > 0 ? Db::fetch(
             'SELECT id, name, address_term, avatar, role, phone, hide_phone, email, telegram,
                     birthday, personal_consent, is_active
-             FROM users WHERE id = ?',
-            [$id]
+             FROM users WHERE id = ? AND group_id = ?',
+            [$id, $gid]
         ) : null;
 
         if (!$user || (int)$user['is_active'] !== 1) {
@@ -90,8 +107,8 @@ class UserController
     public function edit(): void
     {
         $id = (int)($_GET['id'] ?? 0);
-        $user = $id ? Db::fetch('SELECT * FROM users WHERE id = ?', [$id]) : null;
-        if ($id && !$user) {
+        $user = $id ? self::scopedUser($id) : null;
+        if ($id && (!$user || (!self::actorIsAdmin() && ($user['role'] ?? '') === 'Администратор'))) {
             http_response_code(404);
             view('errors/404', ['title' => 'Пользователь не найден']);
             return;
@@ -102,19 +119,48 @@ class UserController
         $data = $prev ?? $user ?? [
             'address_term' => 'брат', 'name' => '', 'phone' => '', 'hide_phone' => 0, 'birthday' => '',
             'login' => '', 'email' => '', 'telegram' => '', 'role' => 'СестраБрат', 'is_active' => 1,
+            'group_id' => current_group_id(),
         ];
+        if (!array_key_exists('group_id', $data)) {
+            $data['group_id'] = current_group_id();
+        }
 
+        $group = current_group();
         view('user_edit', [
             'title' => $user ? 'Редактирование пользователя' : 'Новый пользователь',
             'user' => $user,
             'data' => $data,
             'errors' => [],
+            'isAdminActor' => self::actorIsAdmin(),
+            'groupSeniorId' => (int)($group['senior_user_id'] ?? 0),
+            'groupName' => (string)($group['name'] ?? ''),
+            'allGroups' => self::actorIsAdmin() ? Db::fetchAll('SELECT id, name FROM groups ORDER BY name') : [],
         ]);
     }
 
     public function save(): void
     {
         $id = (int)($_POST['id'] ?? 0);
+        $gid = current_group_id();
+        $isAdminActor = self::actorIsAdmin();
+        $gidRequired = $gid; // для не-Администратора — его группа; Администратору может быть 0
+        if (!$isAdminActor && $gid <= 0) {
+            http_response_code(403);
+            exit('Группа не выбрана');
+        }
+        $target = $id ? Db::fetch(
+            'SELECT * FROM users WHERE id = ?' . ($isAdminActor ? '' : ' AND group_id = ?'),
+            $isAdminActor ? [$id] : [$id, $gid]
+        ) : null;
+        if ($id && !$target) {
+            http_response_code(404);
+            exit('Пользователь не найден');
+        }
+        if ($target && !$isAdminActor && ($target['role'] ?? '') === 'Администратор') {
+            http_response_code(403);
+            exit('Доступ запрещён');
+        }
+
         $addressTerm = input('address_term', 'брат');
         $name = input('name');
         $phone = input('phone');
@@ -132,6 +178,42 @@ class UserController
         $email = mb_strtolower(trim(input('email')));
 
         $errors = [];
+        $dataGid = $gid;
+        if ($isAdminActor) {
+            $requested = (int)input('group_id', (string)$gid);
+            if ($requested > 0 && !Db::value('SELECT id FROM groups WHERE id = ?', [$requested])) {
+                $errors[] = 'Группа не найдена';
+            } elseif ($requested <= 0 && $role !== 'Администратор') {
+                $errors[] = 'Выберите группу для участника';
+                $dataGid = 0;
+            } else {
+                $dataGid = $requested;
+            }
+        }
+        $group = $dataGid > 0 ? Db::fetch('SELECT * FROM groups WHERE id = ?', [$dataGid]) : null;
+        $groupSeniorId = (int)($group['senior_user_id'] ?? 0);
+        // для не-Администратора проверки идут по его группе
+        if (!$isAdminActor) {
+            $group = Db::fetch('SELECT * FROM groups WHERE id = ?', [$gid]);
+            $groupSeniorId = (int)($group['senior_user_id'] ?? 0);
+        }
+
+        // Старший группы не может назначать Старшего и Администратора;
+        // роль действующего Старшего группы он менять не может
+        if (!$isAdminActor) {
+            if ($target && (int)$target['id'] === $groupSeniorId) {
+                $role = 'Старший';
+            } elseif ($role === 'Старший' || $role === 'Администратор') {
+                $errors[] = 'Назначить Старшего или Администратора может только Администратор';
+            }
+        }
+        if (!in_array($role, ROLES, true)) {
+            $errors[] = 'Некорректная роль';
+        }
+        if (!$isAdminActor && $target && (int)$target['id'] === $groupSeniorId && !$isActive) {
+            $errors[] = 'Нельзя отключить Старшего группы';
+        }
+
         if (!in_array($addressTerm, ADDRESS_TERMS, true)) {
             $errors[] = 'Выберите обращение';
         }
@@ -162,17 +244,6 @@ class UserController
         if (mb_strlen($telegram) > 64) {
             $errors[] = 'Ник в Telegram не длиннее 64 символов';
         }
-        if (!in_array($role, ROLES, true)) {
-            $errors[] = 'Некорректная роль';
-        }
-        $seniorCount = (int)Db::value(
-            'SELECT COUNT(*) FROM users WHERE is_active = 1 AND role = ?' . ($id ? ' AND id != ?' : ''),
-            $id ? ['Старший', $id] : ['Старший']
-        );
-        $becomesSenior = $role === 'Старший' && $isActive;
-        if ($seniorCount === 0 && !$becomesSenior) {
-            $errors[] = 'Должен остаться хотя бы один активный пользователь с ролью «Старший»';
-        }
         $birthday = build_birthday($birthdayDay, $birthdayMonth, $birthdayYear, $birthdayNoYear, $birthdayError);
         if ($birthdayError) {
             $errors[] = $birthdayError;
@@ -200,7 +271,7 @@ class UserController
                     'address_term' => $addressTerm, 'name' => $name, 'phone' => $phone,
                     'hide_phone' => $hidePhone, 'birthday' => $birthday, 'login' => $login,
                     'email' => $email, 'telegram' => $telegram,
-                    'role' => $role, 'is_active' => $isActive,
+                    'role' => $role, 'is_active' => $isActive, 'group_id' => $dataGid,
                     'birthday_day' => $birthdayDay, 'birthday_month' => $birthdayMonth,
                     'birthday_year' => $birthdayYear, 'birthday_no_year' => $birthdayNoYear ? 1 : 0,
                 ];
@@ -221,6 +292,9 @@ class UserController
             'role' => $role,
             'is_active' => $isActive,
         ];
+        if ($isAdminActor) {
+            $data['group_id'] = $dataGid > 0 ? $dataGid : null;
+        }
         if ($password !== '') {
             $data['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
             // старые «запомнить меня» на устройствах участника больше не действуют:
@@ -232,20 +306,68 @@ class UserController
         }
 
         if ($id) {
-            if (!Db::fetch('SELECT id FROM users WHERE id = ?', [$id])) {
-                http_response_code(404);
-                exit('Пользователь не найден');
-            }
-            if ($id === Auth::id() && !$isActive) {
-                set_flash('Нельзя отключить собственную учётную запись', 'danger');
-                redirect(url('user_edit', ['id' => $id]));
-            }
             Db::update('users', $data, ['id' => $id]);
+            $savedId = $id;
         } else {
-            Db::insert('users', $data);
+            $data['group_id'] = $dataGid > 0 ? $dataGid : null;
+            $data['is_approved'] = 1;
+            $savedId = Db::insert('users', $data);
+        }
+
+        // назначение Старшего группы (только Администратор): прежний Старший
+        // понижается до Помощника, в группе остаётся один Старший
+        if ($isAdminActor) {
+            $oldGid = $target ? (int)$target['group_id'] : 0;
+            if ($oldGid > 0) {
+                Db::q(
+                    'UPDATE groups SET senior_user_id = NULL WHERE id = ? AND senior_user_id = ? AND id != ?',
+                    [$oldGid, $savedId, $dataGid]
+                );
+            }
+            if ($dataGid > 0) {
+                if ($role === 'Старший') {
+                    $prevSenior = $groupSeniorId;
+                    if ($prevSenior > 0 && $prevSenior !== $savedId) {
+                        $prev = Db::fetch('SELECT id, role FROM users WHERE id = ? AND group_id = ?', [$prevSenior, $dataGid]);
+                        if ($prev && $prev['role'] === 'Старший') {
+                            Db::update('users', ['role' => 'Помощник'], ['id' => $prevSenior]);
+                        }
+                    }
+                    Db::update('groups', ['senior_user_id' => $savedId], ['id' => $dataGid]);
+                } elseif ($groupSeniorId === $savedId && $role !== 'Старший') {
+                    Db::update('groups', ['senior_user_id' => null], ['id' => $dataGid]);
+                }
+            }
         }
 
         set_flash('Пользователь сохранён');
+        redirect(url('settings', ['tab' => 'users']));
+    }
+
+    /** Подтверждение регистрации по ссылке (Старший своей группы или Администратор). */
+    public function approve(): void
+    {
+        $id = (int)($_POST['id'] ?? 0);
+        $isAdminActor = self::actorIsAdmin();
+        $gid = current_group_id();
+        $user = $id ? Db::fetch('SELECT * FROM users WHERE id = ?', [$id]) : null;
+        if (!$user) {
+            http_response_code(404);
+            exit('Пользователь не найден');
+        }
+        if (!$isAdminActor && (int)$user['group_id'] !== $gid) {
+            http_response_code(403);
+            exit('Доступ запрещён');
+        }
+        if ((int)$user['is_approved'] === 1) {
+            set_flash('Регистрация уже подтверждена', 'info');
+        } else {
+            Db::update('users', ['is_approved' => 1], ['id' => $id]);
+            set_flash('Регистрация подтверждена: ' . full_name($user) . ' может войти', 'success');
+        }
+        if (input('back') === 'admin') {
+            redirect(url('admin', ['tab' => 'pending']));
+        }
         redirect(url('settings', ['tab' => 'users']));
     }
 
@@ -256,16 +378,29 @@ class UserController
             set_flash('Нельзя удалить собственную учётную запись', 'danger');
             redirect(url('settings', ['tab' => 'users']));
         }
-        if (!Db::fetch('SELECT id FROM users WHERE id = ?', [$id])) {
+        $user = self::scopedUser($id, 'id, avatar, role');
+        if (!$user) {
             http_response_code(404);
             exit('Пользователь не найден');
         }
-        $user = Db::fetch('SELECT avatar FROM users WHERE id = ?', [$id]);
+        $isAdminActor = self::actorIsAdmin();
+        if (!$isAdminActor && $user['role'] === 'Администратор') {
+            http_response_code(403);
+            exit('Доступ запрещён');
+        }
+        $group = current_group();
+        if (!$isAdminActor && (int)($group['senior_user_id'] ?? 0) === $id) {
+            http_response_code(403);
+            exit('Нельзя удалить Старшего группы');
+        }
         $materialImages = array_column(
             Db::fetchAll("SELECT image_path FROM materials WHERE user_id = ? AND image_path != ''", [$id]),
             'image_path'
         );
         Db::delete('users', ['id' => $id]);
+        if ((int)($group['senior_user_id'] ?? 0) === $id) {
+            Db::update('groups', ['senior_user_id' => null], ['id' => (int)$group['id']]);
+        }
         // материалы удаляются каскадом — подчищаем их файлы и аватар
         foreach ($materialImages as $file) {
             $path = UPLOAD_DIR . '/' . $file;

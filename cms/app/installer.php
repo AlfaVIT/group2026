@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'СестраБрат',
     is_active INTEGER NOT NULL DEFAULT 1,
+    is_approved INTEGER NOT NULL DEFAULT 1,
+    group_id INTEGER DEFAULT 1,
     font_size INTEGER NOT NULL DEFAULT 100,
     theme TEXT DEFAULT '',
     avatar TEXT DEFAULT '',
@@ -57,7 +59,25 @@ CREATE TABLE IF NOT EXISTS places (
     geo_link TEXT DEFAULT '',
     note TEXT DEFAULT '',
     is_active INTEGER NOT NULL DEFAULT 1,
+    group_id INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    senior_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    join_code TEXT NOT NULL UNIQUE,
+    registration_open INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS group_settings (
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (group_id, key)
 );
 
 CREATE TABLE IF NOT EXISTS place_photos (
@@ -73,6 +93,7 @@ CREATE TABLE IF NOT EXISTS meetings (
     date_end TEXT,
     parent_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL,
     kind TEXT NOT NULL DEFAULT 'meeting',
+    group_id INTEGER NOT NULL DEFAULT 1,
     place_id INTEGER REFERENCES places(id) ON DELETE SET NULL,
     topic TEXT DEFAULT '',
     tag TEXT DEFAULT '',
@@ -140,6 +161,7 @@ CREATE TABLE IF NOT EXISTS treasury_entries (
     purpose TEXT NOT NULL,
     amount REAL NOT NULL,
     note TEXT DEFAULT '',
+    group_id INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -166,25 +188,28 @@ CREATE TABLE IF NOT EXISTS treasury_expenses (
     description TEXT DEFAULT '',
     to_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     to_text TEXT DEFAULT '',
+    group_id INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS treasury_articles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL DEFAULT 1,
     kind TEXT NOT NULL,
     key TEXT NOT NULL,
     name TEXT NOT NULL,
     archived INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    UNIQUE (kind, key)
+    UNIQUE (group_id, kind, key)
 );
 
 CREATE TABLE IF NOT EXISTS treasury_article_pairs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL DEFAULT 1,
     kind TEXT NOT NULL,
     key_a TEXT NOT NULL,
     key_b TEXT NOT NULL,
-    UNIQUE (kind, key_a, key_b)
+    UNIQUE (group_id, kind, key_a, key_b)
 );
 
 CREATE TABLE IF NOT EXISTS materials (
@@ -196,6 +221,7 @@ CREATE TABLE IF NOT EXISTS materials (
     body_format TEXT NOT NULL DEFAULT 'text',
     image_path TEXT DEFAULT '',
     tag TEXT DEFAULT '',
+    group_id INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     updated_at TEXT
@@ -252,6 +278,12 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 
 CREATE INDEX IF NOT EXISTS idx_login_attempts_created ON login_attempts (created_at);
 CREATE INDEX IF NOT EXISTS idx_users_email_idx ON users (email_idx);
+CREATE INDEX IF NOT EXISTS idx_users_group ON users (group_id);
+CREATE INDEX IF NOT EXISTS idx_places_group ON places (group_id);
+CREATE INDEX IF NOT EXISTS idx_meetings_group_date ON meetings (group_id, date);
+CREATE INDEX IF NOT EXISTS idx_materials_group ON materials (group_id);
+CREATE INDEX IF NOT EXISTS idx_treasury_entries_group ON treasury_entries (group_id, date);
+CREATE INDEX IF NOT EXISTS idx_treasury_expenses_group ON treasury_expenses (group_id, date);
 SQL;
 
     $pdo->exec($schema);
@@ -264,8 +296,27 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_schedule', '{}')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '39')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '40')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
+
+    // группа по умолчанию: с неё начинается любой существующий сайт
+    $hasGroup = (int)$pdo->query('SELECT COUNT(*) FROM groups')->fetchColumn();
+    if ($hasGroup === 0) {
+        $stmt = $pdo->prepare(
+            'INSERT INTO groups (id, name, is_active, join_code, registration_open) VALUES (1, ?, 1, ?, 1)'
+        );
+        $stmt->execute(['Группа катехизации', bin2hex(random_bytes(8))]);
+    }
+    foreach ([
+        'stream_url' => '',
+        'finance_enabled' => '1',
+        'participants_count_mode' => 'present',
+        'meetings_auto_enabled' => '0',
+        'meetings_auto_schedule' => '{}',
+    ] as $gKey => $gValue) {
+        $pdo->prepare('INSERT OR IGNORE INTO group_settings (group_id, key, value) VALUES (1, ?, ?)')
+            ->execute([$gKey, $gValue]);
+    }
 
     // ключ шифрования создаётся сразу: без него данные некуда будет перешифровать.
     // Никогда не пересоздаём ключ, если в базе уже есть зашифрованные значения —
@@ -280,7 +331,9 @@ SQL;
 
     // предустановленные статьи расходов
     foreach (EXPENSE_ARTICLES as $preset) {
-        $stmt = $pdo->prepare('INSERT OR IGNORE INTO treasury_articles (kind, key, name) VALUES (?, ?, ?)');
+        $stmt = $pdo->prepare(
+            'INSERT OR IGNORE INTO treasury_articles (group_id, kind, key, name) VALUES (1, ?, ?, ?)'
+        );
         $stmt->execute(['expense', article_key($preset), $preset]);
     }
 }
@@ -292,7 +345,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 39) {
+        if ($version >= 40) {
             return;
         }
         if ($version >= 21) {
@@ -314,6 +367,7 @@ function run_migrations(): void
             migrate_v37();
             migrate_v38();
             migrate_v39();
+            migrate_v40();
             return;
         }
 
@@ -477,6 +531,7 @@ function run_migrations(): void
         migrate_v37();
         migrate_v38();
         migrate_v39();
+        migrate_v40();
     } catch (Throwable $e) {
     }
 }
@@ -846,6 +901,162 @@ function migrate_v39(): void
     Db::q("UPDATE settings SET value = '39' WHERE key = 'schema_version'");
 }
 
+/**
+ * v40: несколько изолированных групп на одном сайте.
+ *
+ * Всё «корневое» (пользователи, места, встречи, материалы, казна, статьи)
+ * получает group_id; дочерние таблицы наследуют группу через родителя.
+ * Существующие данные попадают в группу 1, первый Старший становится
+ * Администратором, его группа — группой по умолчанию.
+ */
+function migrate_v40(): void
+{
+    Db::q('CREATE TABLE IF NOT EXISTS groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        senior_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        join_code TEXT NOT NULL UNIQUE,
+        registration_open INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime(\'now\'))
+    )');
+    Db::q('CREATE TABLE IF NOT EXISTS group_settings (
+        group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (group_id, key)
+    )');
+
+    $defaultGroup = (int)(Db::value('SELECT id FROM groups ORDER BY id LIMIT 1') ?? 0);
+    if ($defaultGroup === 0) {
+        $siteName = trim((string)(Db::value("SELECT value FROM settings WHERE key = 'site_name'") ?? ''));
+        if ($siteName === '') {
+            $siteName = 'Группа катехизации';
+        }
+        $defaultGroup = Db::insert('groups', [
+            'name' => $siteName,
+            'is_active' => 1,
+            'join_code' => bin2hex(random_bytes(8)),
+            'registration_open' => 1,
+        ]);
+    }
+
+    $addRoot = static function (string $table, string $column = 'group_id'): bool {
+        $cols = array_column(Db::fetchAll("PRAGMA table_info($table)"), 'name');
+        if (in_array($column, $cols, true)) {
+            return false;
+        }
+        Db::q("ALTER TABLE $table ADD COLUMN $column INTEGER");
+        return true;
+    };
+
+    $userCols = array_column(Db::fetchAll('PRAGMA table_info(users)'), 'name');
+    if (!in_array('is_approved', $userCols, true)) {
+        Db::q('ALTER TABLE users ADD COLUMN is_approved INTEGER NOT NULL DEFAULT 1');
+    }
+    if ($addRoot('users')) {
+        // существующие пользователи — в группу по умолчанию (в т.ч. будущий администратор)
+        Db::q('UPDATE users SET group_id = ?', [$defaultGroup]);
+    }
+    foreach (['places', 'meetings', 'materials', 'treasury_entries', 'treasury_expenses'] as $table) {
+        if ($addRoot($table)) {
+            Db::q("UPDATE $table SET group_id = ? WHERE group_id IS NULL", [$defaultGroup]);
+        }
+    }
+
+    // справочник статей и пары «это разные статьи»: уникальность теперь в пределах группы
+    $articleCols = array_column(Db::fetchAll('PRAGMA table_info(treasury_articles)'), 'name');
+    if (!in_array('group_id', $articleCols, true)) {
+        Db::q('ALTER TABLE treasury_articles RENAME TO treasury_articles_old');
+        Db::q('CREATE TABLE treasury_articles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL DEFAULT 1,
+            kind TEXT NOT NULL,
+            key TEXT NOT NULL,
+            name TEXT NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime(\'now\')),
+            UNIQUE (group_id, kind, key)
+        )');
+        Db::q("INSERT INTO treasury_articles (id, group_id, kind, key, name, archived, created_at)
+                SELECT id, ?, kind, key, name, archived, created_at FROM treasury_articles_old", [$defaultGroup]);
+        Db::q('DROP TABLE treasury_articles_old');
+    }
+    $pairCols = array_column(Db::fetchAll('PRAGMA table_info(treasury_article_pairs)'), 'name');
+    if (!in_array('group_id', $pairCols, true)) {
+        Db::q('ALTER TABLE treasury_article_pairs RENAME TO treasury_article_pairs_old');
+        Db::q('CREATE TABLE treasury_article_pairs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL DEFAULT 1,
+            kind TEXT NOT NULL,
+            key_a TEXT NOT NULL,
+            key_b TEXT NOT NULL,
+            UNIQUE (group_id, kind, key_a, key_b)
+        )');
+        Db::q("INSERT INTO treasury_article_pairs (id, group_id, kind, key_a, key_b)
+                SELECT id, ?, kind, key_a, key_b FROM treasury_article_pairs_old", [$defaultGroup]);
+        Db::q('DROP TABLE treasury_article_pairs_old');
+    }
+
+    // первый Старший становится Администратором, чтобы было кому управлять группами
+    if (!Db::fetch("SELECT id FROM users WHERE role = 'Администратор' LIMIT 1")) {
+        $firstSenior = Db::fetch("SELECT id, group_id FROM users WHERE role = 'Старший' AND is_active = 1 ORDER BY id LIMIT 1");
+        if ($firstSenior) {
+            Db::q("UPDATE users SET role = 'Администратор', is_active = 1, is_approved = 1 WHERE id = ?", [(int)$firstSenior['id']]);
+        }
+    }
+
+    // старший группы по умолчанию: первый оставшийся Старший, иначе сам администратор
+    $groupRow = Db::fetch('SELECT * FROM groups WHERE id = ?', [$defaultGroup]);
+    if ($groupRow && empty($groupRow['senior_user_id'])) {
+        $senior = Db::fetch(
+            "SELECT id FROM users WHERE role = 'Старший' AND is_active = 1 AND group_id = ? ORDER BY id LIMIT 1",
+            [$defaultGroup]
+        );
+        if (!$senior) {
+            $senior = Db::fetch(
+                "SELECT id FROM users WHERE role = 'Администратор' AND group_id = ? ORDER BY id LIMIT 1",
+                [$defaultGroup]
+            );
+        }
+        if ($senior) {
+            $seniorId = (int)$senior['id'];
+            Db::q('UPDATE groups SET senior_user_id = ? WHERE id = ?', [$seniorId, $defaultGroup]);
+            // в группе остаётся один Старший: остальных понижаем до Помощника
+            Db::q(
+                "UPDATE users SET role = 'Помощник'
+                 WHERE group_id = ? AND role = 'Старший' AND id != ?",
+                [$defaultGroup, $seniorId]
+            );
+        }
+    }
+
+    // групповые настройки: переносим прежние общие значения в группу по умолчанию
+    $defaults = [
+        'stream_url' => (string)(Db::value("SELECT value FROM settings WHERE key = 'stream_url'") ?? ''),
+        'finance_enabled' => (string)(Db::value("SELECT value FROM settings WHERE key = 'finance_enabled'") ?? '1'),
+        'participants_count_mode' => (string)(Db::value("SELECT value FROM settings WHERE key = 'participants_count_mode'") ?? 'present'),
+        'meetings_auto_enabled' => (string)(Db::value("SELECT value FROM settings WHERE key = 'meetings_auto_enabled'") ?? '0'),
+        'meetings_auto_schedule' => (string)(Db::value("SELECT value FROM settings WHERE key = 'meetings_auto_schedule'") ?? '{}'),
+    ];
+    foreach ($defaults as $key => $value) {
+        Db::q(
+            'INSERT OR IGNORE INTO group_settings (group_id, key, value) VALUES (?, ?, ?)',
+            [$defaultGroup, $key, $value]
+        );
+    }
+
+    Db::q('CREATE INDEX IF NOT EXISTS idx_users_group ON users (group_id)');
+    Db::q('CREATE INDEX IF NOT EXISTS idx_places_group ON places (group_id)');
+    Db::q('CREATE INDEX IF NOT EXISTS idx_meetings_group_date ON meetings (group_id, date)');
+    Db::q('CREATE INDEX IF NOT EXISTS idx_materials_group ON materials (group_id)');
+    Db::q('CREATE INDEX IF NOT EXISTS idx_treasury_entries_group ON treasury_entries (group_id, date)');
+    Db::q('CREATE INDEX IF NOT EXISTS idx_treasury_expenses_group ON treasury_expenses (group_id, date)');
+
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '40')");
+    Db::q("UPDATE settings SET value = '40' WHERE key = 'schema_version'");
+}
+
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */
 function migrate_v22(): void
 {
@@ -905,8 +1116,10 @@ function install_create_admin(array $data): array
         'login'         => $loe['login'],
         'email'         => $loe['email'],
         'password_hash' => password_hash($data['password'], PASSWORD_DEFAULT),
-        'role'          => 'Старший',
+        'role'          => 'Администратор',
         'is_active'     => 1,
+        'is_approved'   => 1,
+        'group_id'      => (int)(Db::value('SELECT id FROM groups ORDER BY id LIMIT 1') ?? 1),
     ]);
     return [];
 }

@@ -57,7 +57,7 @@ class NoteController
     public function save(): void
     {
         $meetingId = (int)($_POST['meeting_id'] ?? 0);
-        if (!Db::fetch('SELECT id FROM meetings WHERE id = ?', [$meetingId])) {
+        if (!Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])) {
             http_response_code(404);
             exit('Встреча не найдена');
         }
@@ -146,8 +146,9 @@ class NoteController
     {
         $meetingId = (int)($_POST['meeting_id'] ?? 0);
         $note = Db::fetch(
-            'SELECT * FROM meeting_notes WHERE meeting_id = ? AND user_id = ?',
-            [$meetingId, (int)Auth::id()]
+            'SELECT n.* FROM meeting_notes n JOIN meetings m ON m.id = n.meeting_id
+             WHERE n.meeting_id = ? AND n.user_id = ? AND m.group_id = ?',
+            [$meetingId, (int)Auth::id(), current_group_id()]
         );
         if ($note) {
             foreach (Db::fetchAll('SELECT file_path FROM meeting_note_files WHERE note_id = ?', [(int)$note['id']]) as $f) {
@@ -168,8 +169,10 @@ class NoteController
         $back = url('home');
         $file = Db::fetch(
             'SELECT f.*, n.user_id, n.meeting_id FROM meeting_note_files f
-             JOIN meeting_notes n ON n.id = f.note_id WHERE f.id = ?',
-            [$id]
+             JOIN meeting_notes n ON n.id = f.note_id
+             JOIN meetings m ON m.id = n.meeting_id
+             WHERE f.id = ? AND m.group_id = ?',
+            [$id, current_group_id()]
         );
         if (!$file) {
             http_response_code(404);
@@ -194,8 +197,10 @@ class NoteController
         $id = (int)($_GET['id'] ?? 0);
         $file = Db::fetch(
             'SELECT f.*, n.user_id, n.visibility FROM meeting_note_files f
-             JOIN meeting_notes n ON n.id = f.note_id WHERE f.id = ?',
-            [$id]
+             JOIN meeting_notes n ON n.id = f.note_id
+             JOIN meetings m ON m.id = n.meeting_id
+             WHERE f.id = ? AND m.group_id = ?',
+            [$id, current_group_id()]
         );
         if (!$file) {
             http_response_code(404);
