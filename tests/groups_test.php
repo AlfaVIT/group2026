@@ -789,6 +789,88 @@ check('переведённый участник есть в отчёте ста
 check('его взнос учтён в отчёте',
     abs((float)($reportData['contrib'][$u4]['Взнос_Переведённого'] ?? 0) - 100.0) < 0.001);
 
+echo "\nПовторная проверка: POST-only настройки, Telegram-код, гости\n";
+group_setting_set($g4, 'stream_url', 'https://keep.example/live');
+group_setting_set($g4, 'finance_enabled', '1');
+group_setting_set($g4, 'participants_count_mode', 'all');
+Db::update('groups', ['registration_open' => 1], ['id' => $g4]);
+
+// GET на settings_save не должен ничего менять.
+$settingsGetScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . ', \'admin_group\' => ' . (int)$g4 . "];\n"
+    . "Auth::reset();\n"
+    . "\$_SERVER['REQUEST_METHOD'] = 'GET';\n"
+    . "\$_POST = [];\n"
+    . "(new SettingsController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('settings_get.php', $settingsGetScript);
+check('GET settings_save возвращает 405', has($out, 'Метод не поддерживается'));
+eq('GET settings_save не сбросил ссылку трансляции', 'https://keep.example/live', group_setting_get($g4, 'stream_url'));
+eq('GET settings_save не выключил финансы', '1', group_setting_get($g4, 'finance_enabled'));
+eq('GET settings_save не изменил подсчёт участников', 'all', group_setting_get($g4, 'participants_count_mode'));
+eq('GET settings_save не закрыл регистрацию', 1, (int)Db::value('SELECT registration_open FROM groups WHERE id = ?', [$g4]));
+
+// Ошибка валидации глобальных полей не должна сохранять частичные групповые изменения.
+$settingsInvalidScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . ', \'admin_group\' => ' . (int)$g4 . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . "\$_SERVER['REQUEST_METHOD'] = 'POST';\n"
+    . '$_POST = ' . var_export([
+        'section' => 'general', 'stream_url' => 'https://new.example/live', 'finance_enabled' => '0',
+        'participants_count_mode' => 'present', 'registration_open' => '0',
+        'site_name' => '', 'theme' => 'default', 'mail_from' => 'noreply@example.com', 'admin_email' => '',
+    ], true) . ";\n"
+    . "(new SettingsController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('settings_invalid.php', $settingsInvalidScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('ошибка глобальных настроек показана', has($flashMessage, 'Укажите название сайта'));
+eq('при ошибке настройки группы не изменены', 'https://keep.example/live', group_setting_get($g4, 'stream_url'));
+eq('при ошибке финансы группы не выключены', '1', group_setting_get($g4, 'finance_enabled'));
+
+// Код привязки Telegram одноразовый.
+$tgCode = 'abcdef0123456789';
+$tgUser = addUser([
+    'name' => 'ТелеграмПользователь', 'role' => 'СестраБрат', 'group_id' => $g4,
+    'login' => 'tg_once', 'email' => 'tg_once@example.com', 'telegram_code' => $tgCode,
+]);
+$tgPayload = 'tg' . $tgUser . '_' . $tgCode;
+$tgFirst = telegram_handle_update(['message' => [
+    'chat' => ['id' => 555001], 'text' => '/start ' . $tgPayload, 'from' => ['username' => 'first_user'],
+]]);
+check('Telegram-код принимает первую привязку', count($tgFirst) === 1);
+eq('Telegram-чат привязан', 555001, (int)Db::value('SELECT telegram_chat_id FROM users WHERE id = ?', [$tgUser]));
+eq('код привязки Telegram очищен', '', (string)Db::value('SELECT telegram_code FROM users WHERE id = ?', [$tgUser]));
+telegram_handle_update(['message' => [
+    'chat' => ['id' => 555002], 'text' => '/start ' . $tgPayload, 'from' => ['username' => 'second_user'],
+]]);
+eq('повторная привязка по старому коду не сработала', 555001, (int)Db::value('SELECT telegram_chat_id FROM users WHERE id = ?', [$tgUser]));
+
+// Неактивный гость не привязывается к встрече даже через ручной POST.
+$inactiveGuest = addUser([
+    'name' => 'НеактивныйГость', 'role' => 'Гость', 'group_id' => $g4,
+    'login' => 'inactive_guest', 'email' => 'inactive_guest@example.com', 'is_active' => 0,
+]);
+$guestScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . ', \'admin_group\' => ' . (int)$g4 . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . "\$_SERVER['REQUEST_METHOD'] = 'POST';\n"
+    . '$_POST = ' . var_export([
+        'id' => '0', 'place_id' => '', 'date' => '2027-01-17T19:00', 'date_end' => '',
+        'topic' => 'ВстречаСНеактивнымГостем', 'tag' => '', 'meeting_type' => '',
+        'stream_url' => '', 'senior_user_id' => '', 'kind' => 'meeting', 'parent_id' => '0',
+        'guests' => [(string)$inactiveGuest],
+    ], true) . ";\n"
+    . "(new MeetingController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('meeting_inactive_guest.php', $guestScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('неактивный гость отклонён', has($flashMessage, 'некорректный гость'));
+eq('встреча с неактивным гостем не создана', 0, (int)Db::value(
+    "SELECT COUNT(*) FROM meetings WHERE topic = 'ВстречаСНеактивнымГостем'"
+));
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }

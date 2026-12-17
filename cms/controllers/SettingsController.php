@@ -377,6 +377,10 @@ class SettingsController
 
     public function save(): void
     {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            http_response_code(405);
+            exit('Метод не поддерживается');
+        }
         $section = input('section', 'general');
         $gid = current_group_id();
 
@@ -422,21 +426,10 @@ class SettingsController
                 set_flash('Ссылка на трансляцию должна начинаться с http:// или https://', 'danger');
                 redirect(url('settings'));
             }
-            if ($gid > 0) {
-                group_setting_set($gid, 'stream_url', $streamUrl);
-                group_setting_set($gid, 'participants_count_mode', $countMode);
-                group_setting_set($gid, 'finance_enabled', $financeEnabled ? '1' : '0');
-                // регистрация по ссылке: открыта/закрыта и перегенерация кода
-                if (Auth::can('manage_settings')) {
-                    $regOpen = isset($_POST['registration_open']) && input('registration_open') === '1' ? 1 : 0;
-                    $groupData = ['registration_open' => $regOpen];
-                    if (input('regenerate_join') === '1') {
-                        $groupData['join_code'] = group_new_join_code();
-                    }
-                    Db::update('groups', $groupData, ['id' => $gid]);
-                }
-            }
-
+            $siteName = '';
+            $theme = DEFAULT_THEME;
+            $mailFrom = '';
+            $adminEmail = '';
             if (Auth::can('manage_site')) {
                 $siteName = input('site_name');
                 $theme = input('theme');
@@ -458,6 +451,23 @@ class SettingsController
                     set_flash('Укажите корректный email администратора', 'danger');
                     redirect(url('settings'));
                 }
+            }
+            if ($gid > 0) {
+                group_setting_set($gid, 'stream_url', $streamUrl);
+                group_setting_set($gid, 'participants_count_mode', $countMode);
+                group_setting_set($gid, 'finance_enabled', $financeEnabled ? '1' : '0');
+                // регистрация по ссылке: открыта/закрыта и перегенерация кода
+                if (Auth::can('manage_settings')) {
+                    $regOpen = isset($_POST['registration_open']) && input('registration_open') === '1' ? 1 : 0;
+                    $groupData = ['registration_open' => $regOpen];
+                    if (input('regenerate_join') === '1') {
+                        $groupData['join_code'] = group_new_join_code();
+                    }
+                    Db::update('groups', $groupData, ['id' => $gid]);
+                }
+            }
+
+            if (Auth::can('manage_site')) {
                 Setting::set('site_name', $siteName);
                 Setting::set('theme', $theme);
                 Setting::set('mail_from', $mailFrom);

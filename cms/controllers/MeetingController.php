@@ -377,7 +377,8 @@ class MeetingController
             $validIds = array_flip(array_map(
                 'intval',
                 array_column(Db::fetchAll(
-                    "SELECT id FROM users WHERE role = 'Гость' AND group_id = ? AND id IN ($ph)",
+                    "SELECT id FROM users WHERE role = 'Гость' AND is_active = 1 AND is_approved = 1
+                       AND group_id = ? AND id IN ($ph)",
                     array_merge([$gid], $guestIds)
                 ), 'id')
             ));

@@ -31,9 +31,15 @@ class AdminController
             "SELECT u.id, u.address_term, u.name, u.role, u.group_id, u.is_approved,
                     g.name AS group_name
              FROM users u LEFT JOIN groups g ON g.id = u.group_id
-             WHERE u.role != 'Администратор'
-             ORDER BY g.name, u.name"
+             WHERE u.role != 'Администратор'"
         );
+        // имя зашифровано — сортируем в PHP: сначала по группе, затем по имени
+        usort($moveUsers, static function (array $a, array $b): int {
+            $ga = mb_strtolower((string)($a['group_name'] ?? ''));
+            $gb = mb_strtolower((string)($b['group_name'] ?? ''));
+            $cmp = $ga <=> $gb;
+            return $cmp !== 0 ? $cmp : mb_strtolower((string)$a['name']) <=> mb_strtolower((string)$b['name']);
+        });
 
         $admins = sort_by_name(Db::fetchAll(
             "SELECT u.id, u.address_term, u.name, u.login, u.email, u.group_id,

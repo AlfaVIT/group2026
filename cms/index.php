@@ -128,8 +128,17 @@ $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 
 // Действия, меняющие состояние, принимаем только POST: иначе GET-ссылка
 // (?p=logout, ?p=telegram_save, ?p=telegram_webhook) выполнит их без CSRF-метки.
-$postOnly = ['logout', 'telegram_save', 'telegram_webhook', 'follow_sync',
-    'admin_group_save', 'admin_group_select', 'admin_user_move', 'admin_create', 'admin_promote', 'user_approve'];
+$postOnly = [
+    'logout', 'telegram_save', 'telegram_webhook', 'telegram_send', 'follow_sync',
+    'admin_group_save', 'admin_group_select', 'admin_user_move', 'admin_create', 'admin_promote', 'user_approve',
+    'meeting_save', 'meeting_delete', 'place_save', 'place_delete', 'photo_delete',
+    'user_save', 'user_delete', 'attendance_save', 'roles_save',
+    'expense_add', 'expense_delete', 'treasury_save', 'treasury_delete', 'expense_t_edit', 'expense_t_del',
+    'article_save', 'article_update', 'article_merge', 'article_dismiss',
+    'material_save', 'material_delete', 'checklist_save', 'vespers_readers_save',
+    'note_save', 'note_delete', 'note_file_delete',
+    'settings_save', 'profile_save', 'font_size_save',
+];
 if (!$isPost && in_array($page, $postOnly, true)) {
     http_response_code(405);
     exit('Метод не поддерживается');

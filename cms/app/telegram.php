@@ -167,6 +167,8 @@ function telegram_handle_update(array $update): array
                 Db::update('users', [
                     'telegram_chat_id' => (int)$chatId,
                     'telegram_username' => $username,
+                    // код одноразовый: после привязки старая ссылка больше не работает
+                    'telegram_code' => '',
                 ], ['id' => $userId]);
                 return [[
                     'chat_id' => (int)$chatId,
