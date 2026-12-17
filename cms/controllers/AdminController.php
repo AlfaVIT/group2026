@@ -44,7 +44,7 @@ class AdminController
         $promoteGroup = get_str('promote_group', 'all');
         if ($promoteGroup !== 'all'
             && (!preg_match('/^\d+$/', $promoteGroup)
-                || !Db::value('SELECT id FROM groups WHERE id = ?', [(int)$promoteGroup]))) {
+                || !Db::value('SELECT id FROM groups WHERE id = ? AND is_active = 1', [(int)$promoteGroup]))) {
             $promoteGroup = 'all';
         }
         $promoteRoles = array_values(array_diff(ATTENDANCE_ROLES, ['Администратор']));
@@ -139,11 +139,16 @@ class AdminController
         }
         if ($seniorId > 0) {
             $senior = $id ? Db::fetch(
-                'SELECT id, role FROM users WHERE id = ? AND group_id = ?',
+                'SELECT id, role, is_active, is_approved FROM users WHERE id = ? AND group_id = ?',
                 [$seniorId, $id]
             ) : null;
+            $currentSeniorId = (int)($existing['senior_user_id'] ?? 0);
             if (!$senior) {
                 $errors[] = 'Старший должен быть участником этой группы';
+            } elseif ($seniorId !== $currentSeniorId
+                && ((string)$senior['role'] === 'Администратор'
+                    || empty($senior['is_active']) || empty($senior['is_approved']))) {
+                $errors[] = 'Старший должен быть активным подтверждённым участником группы (не Администратором)';
             }
         }
         if ($errors) {

@@ -9,6 +9,15 @@ class AuthController
             // логины и email у нас хранятся в нижнем регистре — сравниваем так же,
             // чтобы вход не зависел от регистра даже в кириллице
             $email = mb_strtolower(input('email'));
+            $wait = security_login_blocked($email);
+            if ($wait > 0) {
+                $mins = max(1, (int)ceil($wait / 60));
+                view('login', [
+                    'title' => 'Вход',
+                    'error' => 'Слишком много неудачных попыток входа. Попробуйте снова через ' . $mins . ' мин.',
+                ], false);
+                return;
+            }
             $user = user_find_by_login($email);
             $error = 'Неверный логин или пароль';
             if ($user && Auth::attempt($email, (string)($_POST['password'] ?? ''))) {
@@ -17,6 +26,7 @@ class AuthController
                     Auth::issueRemember((int)$user['id']);
                 }
                 security_on_login_success($email);
+                security_login_clear($email);
                 set_flash('Добро пожаловать!');
                 redirect(url('home'));
             }

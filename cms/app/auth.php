@@ -22,7 +22,7 @@ class Auth
             return null;
         }
         $u = Db::fetch(
-            'SELECT * FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1',
+            "SELECT * FROM users WHERE id = ? AND is_active = 1 AND (is_approved = 1 OR role = 'Администратор')",
             [$_SESSION['uid']]
         ) ?: null;
         if ($u && self::login_block_reason($u) !== '') {

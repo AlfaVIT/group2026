@@ -20,14 +20,14 @@ class FollowController
 
         $meetingId = (int)post('meeting_id', 0);
         $user = Auth::user();
-        if (!$meetingId || !$user || !Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])) {
-            http_response_code(404);
-            echo json_encode(['ok' => false, 'error' => 'Встреча не найдена'], JSON_UNESCAPED_UNICODE);
-            return;
-        }
         if (!$user) {
             http_response_code(401);
             echo json_encode(['ok' => false, 'error' => 'Нужно войти на сайт'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        if (!$meetingId || !Db::fetch('SELECT id FROM meetings WHERE id = ? AND group_id = ?', [$meetingId, current_group_id()])) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Встреча не найдена'], JSON_UNESCAPED_UNICODE);
             return;
         }
 

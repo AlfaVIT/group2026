@@ -658,6 +658,137 @@ if ($otherActiveAdmins) {
     Db::q("UPDATE users SET is_active = 1 WHERE id IN ($ph)", $otherActiveAdmins);
 }
 
+echo "\nСредние исправления и мелкие замечания\n";
+// Поиск участника по ФИО работает через расшифрованные данные.
+$u4Row = Db::fetch('SELECT id, address_term, name FROM users WHERE id = ?', [$u4]);
+eq('поиск участника по ФИО', $u4, find_user_id_by_full_name(full_name($u4Row), $g4));
+check('поиск по ФИО в чужой группе не находит', find_user_id_by_full_name(full_name($u4Row), $g3) === null);
+
+// Пустая групповая ссылка на трансляцию берёт общую.
+Setting::set('stream_url', 'https://global.example/live');
+eq('пустая групповая ссылка падает на общую', 'https://global.example/live', Setting::streamUrl($g4));
+
+// Неподтверждённый участник не открывается в карточке.
+$pendingCardUser = addUser([
+    'name' => 'ЕщёОжидаетКарточку', 'role' => 'СестраБрат', 'group_id' => $g4,
+    'login' => 'pending_card', 'email' => 'pending_card@example.com', 'is_approved' => 0,
+]);
+loginAs($admin);
+$_SESSION['admin_group'] = $g4;
+Auth::reset();
+$pendingCardHtml = render('UserController', 'card', ['id' => (string)$pendingCardUser]);
+check('карточка неподтверждённого участника недоступна',
+    has($pendingCardHtml, 'Участник не найден') && !has($pendingCardHtml, 'ЕщёОжидаетКарточку'));
+
+// Фильтр по неактивной группе сбрасывается на «Все группы».
+$inactiveFilterHtml = render('AdminController', 'index', ['tab' => 'admins', 'promote_group' => (string)$inactiveGroup]);
+check('фильтр по неактивной группе сбрасывается на все', has($inactiveFilterHtml, 'УчастникВторой'));
+
+// Follow без авторизации отвечает 401, а не 404.
+loginAs(0);
+$_POST = ['meeting_id' => (string)$m4];
+ob_start();
+(new FollowController())->sync();
+$followOut = (string)ob_get_clean();
+check('follow без входа отвечает «Нужно войти»', has($followOut, 'Нужно войти') && http_response_code() === 401);
+
+// После серии неудачных попыток вход блокируется, после успеха — сбрасывается.
+$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+security_login_clear('throttle@example.com');
+for ($i = 0; $i < 10; $i++) {
+    security_log_failure('throttle@example.com', '10.0.0.1', 'test-agent');
+}
+check('после 10 неудачных попыток вход заблокирован', security_login_blocked('throttle@example.com') > 0);
+security_login_clear('throttle@example.com');
+eq('после успешного входа блокировка снята', 0, security_login_blocked('throttle@example.com'));
+
+// Администратор с is_approved = 0 остаётся в системе (согласовано с login_block_reason).
+$adminUnapproved = addUser([
+    'name' => 'АдминБезПодтверждения', 'role' => 'Администратор', 'group_id' => null,
+    'login' => 'admin_unapproved', 'email' => 'admin_unapproved@example.com', 'is_approved' => 0,
+]);
+loginAs($adminUnapproved);
+check('администратор без is_approved не выпадает из сессии',
+    Auth::user() !== null && Auth::id() === $adminUnapproved);
+
+// Некорректный участник в отметке явки не должен молча отмечать себя.
+$attendanceScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . ', \'admin_group\' => ' . (int)$g4 . "];\n"
+    . "Auth::reset();\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export([
+        'meeting_id' => (string)$m4, 'status' => 'present', 'user_id' => (string)$guest4,
+    ], true) . ";\n"
+    . "(new AttendanceController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('attendance_bad_target.php', $attendanceScript);
+check('некорректный участник явки отклонён', has($out, 'Некорректный участник'));
+eq('отметка за некорректного участника не создана', 0, (int)Db::value(
+    'SELECT COUNT(*) FROM attendance WHERE meeting_id = ? AND user_id = ?',
+    [$m4, $guest4]
+));
+
+// Нельзя назначить Старшим неактивного/неподтверждённого участника.
+$inactiveSeniorUser = addUser([
+    'name' => 'НеактивныйВСтаршие', 'role' => 'Помощник', 'group_id' => $g4,
+    'login' => 'inactive_senior', 'email' => 'inactive_senior@example.com', 'is_active' => 0,
+]);
+$seniorAssignPost = [
+    'id' => $inactiveSeniorUser, 'address_term' => 'брат', 'name' => 'НеактивныйВСтаршие',
+    'phone' => '', 'birthday_day' => '', 'birthday_month' => '', 'birthday_year' => '',
+    'birthday_no_year' => '', 'telegram' => '', 'role' => 'Старший',
+    'login' => 'inactive_senior', 'email' => 'inactive_senior@example.com',
+    'group_id' => (string)$g4, 'password' => '', 'password_confirm' => '',
+];
+$seniorUserScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export($seniorAssignPost, true) . ";\n"
+    . "(new UserController())->save();\n";
+[$exitCode, $out, $err] = $runChildPhp('inactive_senior_user.php', $seniorUserScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('нельзя назначить неактивного Старшего через пользователя',
+    has($flashMessage, 'Старший группы должен быть активным'));
+eq('роль неактивного участника не изменилась', 'Помощник',
+    (string)Db::value('SELECT role FROM users WHERE id = ?', [$inactiveSeniorUser]));
+
+$seniorGroupScript = "<?php\n" . $bootstrap
+    . '$_SESSION = [\'uid\' => ' . (int)$admin . "];\n"
+    . "Auth::reset();\n"
+    . "register_shutdown_function(function () { echo json_encode(\$_SESSION['flash'] ?? null, JSON_UNESCAPED_UNICODE); });\n"
+    . '$_SERVER[\'REQUEST_METHOD\'] = \'POST\';' . "\n"
+    . '$_POST = ' . var_export([
+        'id' => (string)$g4, 'name' => 'Группа Регрессий', 'is_active' => '1',
+        'registration_open' => '1', 'senior_user_id' => (string)$inactiveSeniorUser,
+    ], true) . ";\n"
+    . "(new AdminController())->groupSave();\n";
+[$exitCode, $out, $err] = $runChildPhp('inactive_senior_group.php', $seniorGroupScript);
+$flashData = json_decode($out, true);
+$flashMessage = is_array($flashData) ? (string)($flashData['message'] ?? '') : '';
+check('нельзя назначить неактивного Старшего через группу',
+    has($flashMessage, 'Старший должен быть активным'));
+check('группа не получила неактивного Старшего',
+    Db::value('SELECT senior_user_id FROM groups WHERE id = ?', [$g4]) === null);
+
+// В консолидированный отчёт попадает переведённый участник со старыми движениями.
+Db::insert('treasury_entries', [
+    'date' => '2027-01-10', 'purpose' => 'Взнос_Переведённого', 'amount' => 100.0,
+    'from_user_id' => $u4, 'group_id' => $g4,
+]);
+Db::update('users', ['group_id' => $g3], ['id' => $u4]);
+loginAs($admin);
+$_SESSION['admin_group'] = $g4;
+Auth::reset();
+$reportMethod = new ReflectionMethod('TreasuryController', 'reportData');
+$reportMethod->setAccessible(true);
+$reportData = $reportMethod->invoke(new TreasuryController(), '2027-01-01', '2027-01-31', 'cash');
+$reportUserIds = array_map('intval', array_column($reportData['users'], 'id'));
+check('переведённый участник есть в отчёте старой группы', in_array($u4, $reportUserIds, true));
+check('его взнос учтён в отчёте',
+    abs((float)($reportData['contrib'][$u4]['Взнос_Переведённого'] ?? 0) - 100.0) < 0.001);
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }

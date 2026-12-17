@@ -1062,6 +1062,25 @@ function full_name(array $user): string
 }
 
 /**
+ * Найти участника группы по полному обращению («брат Иван»). Сравнение в PHP:
+ * поле name зашифровано, поэтому искать по нему в SQL нельзя.
+ */
+function find_user_id_by_full_name(string $fullName, int $groupId = 0): ?int
+{
+    $fullName = trim($fullName);
+    $gid = $groupId > 0 ? $groupId : current_group_id();
+    if ($fullName === '' || $gid <= 0) {
+        return null;
+    }
+    foreach (Db::fetchAll('SELECT id, address_term, name FROM users WHERE group_id = ?', [$gid]) as $u) {
+        if (trim(full_name($u)) === $fullName) {
+            return (int)$u['id'];
+        }
+    }
+    return null;
+}
+
+/**
  * Имя участника как «живая» ссылка: по клику открывается карточка участника
  * поверх страницы (модальное окно). Без id возвращает обычный текст.
  *

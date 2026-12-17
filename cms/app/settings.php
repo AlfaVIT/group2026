@@ -73,7 +73,7 @@ class Setting
         $gid = $groupId ?? current_group_id();
         if ($gid > 0) {
             $v = group_setting_get($gid, $key);
-            if ($v !== null) {
+            if ($v !== null && $v !== '') {
                 return $v;
             }
         }

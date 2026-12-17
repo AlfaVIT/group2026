@@ -514,12 +514,11 @@ class TreasuryController
         // запись уже отключена: иначе «Итого» не сходится с суммой строк
         $users = Db::fetchAll(
             "SELECT id, address_term, name, is_active FROM users
-             WHERE group_id = ?
-               AND (is_active = 1
-                    OR id IN (SELECT from_user_id FROM treasury_entries
-                              WHERE group_id = ? AND from_user_id IS NOT NULL AND $df >= ? AND $df <= ?)
-                    OR id IN (SELECT to_user_id FROM treasury_expenses
-                              WHERE group_id = ? AND to_user_id IS NOT NULL AND $df >= ? AND $df <= ?))",
+             WHERE (group_id = ? AND is_active = 1)
+                OR id IN (SELECT from_user_id FROM treasury_entries
+                          WHERE group_id = ? AND from_user_id IS NOT NULL AND $df >= ? AND $df <= ?)
+                OR id IN (SELECT to_user_id FROM treasury_expenses
+                          WHERE group_id = ? AND to_user_id IS NOT NULL AND $df >= ? AND $df <= ?)",
             [$gid, $gid, $from, $to, $gid, $from, $to]
         );
         // имя зашифровано: порядок «сначала активные, затем по имени» — в PHP
@@ -622,12 +621,9 @@ class TreasuryController
         $fromText = '';
         $gid = current_group_id();
         if ($from !== '') {
-            $found = Db::fetch(
-                "SELECT id FROM users WHERE address_term || ' ' || name = ? AND group_id = ?",
-                [$from, $gid]
-            );
-            if ($found) {
-                $fromUserId = (int)$found['id'];
+            $foundId = find_user_id_by_full_name($from, $gid);
+            if ($foundId) {
+                $fromUserId = $foundId;
             } else {
                 $fromText = $from;
             }
@@ -700,12 +696,9 @@ class TreasuryController
         $toText = '';
         $gid = current_group_id();
         if ($to !== '') {
-            $found = Db::fetch(
-                "SELECT id FROM users WHERE address_term || ' ' || name = ? AND group_id = ?",
-                [$to, $gid]
-            );
-            if ($found) {
-                $toUserId = (int)$found['id'];
+            $foundId = find_user_id_by_full_name($to, $gid);
+            if ($foundId) {
+                $toUserId = $foundId;
             } else {
                 $toText = $to;
             }

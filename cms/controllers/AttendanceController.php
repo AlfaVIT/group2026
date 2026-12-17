@@ -26,12 +26,15 @@ class AttendanceController
         if (Auth::can('view_attendance') && isset($_POST['user_id'])) {
             $target = (int)$_POST['user_id'];
             $ph = implode(',', array_fill(0, count(ATTENDANCE_ROLES), '?'));
-            if ($target > 0 && Db::fetch(
+            $validTarget = $target > 0 && Db::fetch(
                 "SELECT id FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1 AND group_id = ? AND role IN ($ph)",
                 array_merge([$target, current_group_id()], ATTENDANCE_ROLES)
-            )) {
-                $userId = $target;
+            );
+            if (!$validTarget) {
+                http_response_code(400);
+                exit('Некорректный участник');
             }
+            $userId = $target;
         }
 
         $reason = trim(input('reason'));

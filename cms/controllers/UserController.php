@@ -31,7 +31,7 @@ class UserController
         $user = $id > 0 ? Db::fetch(
             'SELECT id, name, address_term, avatar, role, phone, hide_phone, email, telegram,
                     birthday, personal_consent, is_active
-             FROM users WHERE id = ? AND group_id = ?',
+             FROM users WHERE id = ? AND group_id = ? AND is_approved = 1',
             [$id, $gid]
         ) : null;
 
@@ -209,6 +209,10 @@ class UserController
         }
         if (!in_array($role, ROLES, true)) {
             $errors[] = 'Некорректная роль';
+        }
+        $willBeApproved = $id ? (int)($target['is_approved'] ?? 0) : 1;
+        if ($isAdminActor && $role === 'Старший' && (!$isActive || !$willBeApproved)) {
+            $errors[] = 'Старший группы должен быть активным и подтверждённым участником';
         }
         if ($id > 0 && $id === (int)Auth::id() && !$isActive) {
             $errors[] = 'Нельзя отключить собственную учётную запись';

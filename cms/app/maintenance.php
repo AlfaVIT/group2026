@@ -251,6 +251,52 @@ function security_notify_bruteforce(string $identifier, string $ip): void
     ]);
 }
 
+/**
+ * Вход временно заблокирован после серии неудачных попыток?
+ * Возвращает оставшееся время блокировки в секундах (0 — можно входить).
+ */
+function security_login_blocked(string $identifier, int $limit = 10, int $window = 900): int
+{
+    try {
+        $ip = security_client_ip();
+        $since = date('Y-m-d H:i:s', time() - $window);
+        $rows = Db::fetchAll(
+            'SELECT created_at FROM login_attempts
+             WHERE created_at >= ? AND (identifier = ? OR ip = ?)
+             ORDER BY created_at ASC',
+            [
+                $since,
+                security_attempt_key('login_attempts.identifier', $identifier),
+                security_attempt_key('login_attempts.ip', $ip),
+            ]
+        );
+        if (count($rows) < $limit) {
+            return 0;
+        }
+        $oldest = strtotime((string)$rows[0]['created_at']);
+        return $oldest === false ? $window : max(1, $oldest + $window - time());
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/** Очистить историю неудачных входов после успешного входа. */
+function security_login_clear(string $identifier): void
+{
+    try {
+        $ip = security_client_ip();
+        Db::q(
+            'DELETE FROM login_attempts WHERE identifier = ? OR ip = ?',
+            [
+                security_attempt_key('login_attempts.identifier', $identifier),
+                security_attempt_key('login_attempts.ip', $ip),
+            ]
+        );
+    } catch (Throwable $e) {
+        // журнал попыток не критичен для входа
+    }
+}
+
 /** Хук: неудачная попытка входа. Никогда не ломает вход. */
 function security_on_login_failure(string $identifier): void
 {
