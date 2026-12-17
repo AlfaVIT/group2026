@@ -871,6 +871,16 @@ eq('встреча с неактивным гостем не создана', 0,
     "SELECT COUNT(*) FROM meetings WHERE topic = 'ВстречаСНеактивнымГостем'"
 ));
 
+echo "\nСправка: видеоинструкции\n";
+$helpHtml = render('HelpController', 'index');
+check('в содержании справки есть видеоинструкции', has($helpHtml, 'data-help="videos"'));
+check('в справке есть раздел видеоинструкций', has($helpHtml, 'id="help-videos"'));
+check('в справке есть горизонтальные видео',
+    has($helpHtml, 'videos/01_glavnaya_i_kalendar.mp4') && has($helpHtml, 'videos/06_profil.mp4'));
+check('в справке есть вертикальные видео',
+    has($helpHtml, 'videos/01_glavnaya_i_kalendar_vertical.mp4') && has($helpHtml, 'videos/06_profil_vertical.mp4'));
+check('в справке есть постеры видео', has($helpHtml, 'videos/posters/01_glavnaya_i_kalendar.jpg'));
+
 foreach (glob($tmpDir . '/*') ?: [] as $f) {
     @unlink($f);
 }

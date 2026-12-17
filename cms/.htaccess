@@ -28,7 +28,7 @@ AddDefaultCharset UTF-8
 
     # --- Статические файлы отдаём напрямую (не через фронт-контроллер) ---
     RewriteCond %{REQUEST_FILENAME} -f
-    RewriteRule \.(css|js|mjs|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|otf|map|pdf|txt)$ - [L,NC]
+    RewriteRule \.(css|js|mjs|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|otf|map|pdf|txt|mp4|webm)$ - [L,NC]
 
     # --- Остальные запросы — фронт-контроллер ---
     RewriteCond %{REQUEST_FILENAME} !-f
@@ -59,4 +59,6 @@ AddDefaultCharset UTF-8
     ExpiresByType image/x-icon "access plus 7 days"
     ExpiresByType font/woff2 "access plus 30 days"
     ExpiresByType font/woff "access plus 30 days"
+    ExpiresByType video/mp4 "access plus 7 days"
+    ExpiresByType video/webm "access plus 7 days"
 </IfModule>

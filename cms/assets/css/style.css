@@ -564,3 +564,24 @@ body:has(#cms-cookie:not([hidden])) .cms-follow {
 .cms-note-pdf .cms-icon {
     flex: 0 0 auto;
 }
+
+/* Видеоинструкции в справке */
+.cms-help-video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: #000;
+}
+
+.cms-help-video-vertical {
+    max-width: 360px;
+    margin: 0 auto;
+    aspect-ratio: 9 / 16;
+}
+
+@media (max-width: 767.98px) {
+    .cms-help-video-vertical {
+        max-width: 100%;
+    }
+}

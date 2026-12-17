@@ -328,6 +328,15 @@
             if (initial && $helpNav.find('[data-help="' + initial + '"]').length) {
                 showHelpSection(initial);
             }
+
+            var $helpVideoTabs = $('#helpVideoTabs');
+            if ($helpVideoTabs.length && window.matchMedia
+                && window.matchMedia('(max-width: 767.98px)').matches) {
+                var verticalTab = $helpVideoTabs.find('[data-bs-target="#help-videos-vertical"]')[0];
+                if (verticalTab && window.bootstrap && bootstrap.Tab) {
+                    bootstrap.Tab.getOrCreateInstance(verticalTab).show();
+                }
+            }
         }
 
         $(document).on('click', '[data-bd-month]', function () {

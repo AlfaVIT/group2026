@@ -1,3 +1,21 @@
+<?php
+$helpVideosHorizontal = [
+    ['file' => '01_glavnaya_i_kalendar', 'title' => 'Главная и календарь', 'desc' => 'Календарь встреч, ближайшая встреча, дни рождения и контакты'],
+    ['file' => '02_vstrecha_i_yavka', 'title' => 'Встреча и явка', 'desc' => 'Страница встречи, отметка явки, чеклист и мои расходы'],
+    ['file' => '03_materialy', 'title' => 'Материалы', 'desc' => 'Поиск, фильтр, просмотр и публикация материалов'],
+    ['file' => '04_konspekt_vstrechi', 'title' => 'Конспект встречи', 'desc' => 'Заметки, вложения, видимость и общие конспекты участников'],
+    ['file' => '05_bogosluzhenie', 'title' => 'Богослужение', 'desc' => 'Вечерня братским чином и текст литургии'],
+    ['file' => '06_profil', 'title' => 'Профиль участника', 'desc' => 'Личные данные, аватар, пароль, оформление и Telegram'],
+];
+$helpVideosVertical = [
+    ['file' => '01_glavnaya_i_kalendar_vertical', 'title' => 'Главная и календарь', 'desc' => 'Мобильное меню, ближайшая встреча и контакты'],
+    ['file' => '02_vstrecha_i_yavka_vertical', 'title' => 'Встреча и явка', 'desc' => 'Встреча, явка, чеклист и мои расходы'],
+    ['file' => '03_materialy_vertical', 'title' => 'Материалы', 'desc' => 'Список, просмотр, фильтр и публикация материалов'],
+    ['file' => '04_konspekt_vstrechi_vertical', 'title' => 'Конспект встречи', 'desc' => 'Редактор, вложения и общие конспекты'],
+    ['file' => '05_bogosluzhenie_vertical', 'title' => 'Богослужение', 'desc' => 'Вечерня и литургия на телефоне'],
+    ['file' => '06_profil_vertical', 'title' => 'Профиль участника', 'desc' => 'Данные, аватар, оформление, пароль и Telegram'],
+];
+?>
 <div class="row g-4">
     <div class="col-lg-3">
         <div class="card shadow-sm">
@@ -5,6 +23,7 @@
             <div class="card-body py-2">
                 <nav class="nav nav-pills flex-column small" id="help-nav">
                     <a class="nav-link py-1 px-1 text-body-secondary active" href="#help-intro" data-help="intro">Общие сведения</a>
+                    <a class="nav-link py-1 px-0 text-body-secondary" href="#help-videos" data-help="videos">Видеоинструкции</a>
                     <a class="nav-link py-1 px-0 text-body-secondary" href="#help-login" data-help="login">Вход и восстановление пароля</a>
                     <a class="nav-link py-1 px-0 text-body-secondary" href="#help-profile" data-help="profile">Мой профиль</a>
                     <a class="nav-link py-1 px-0 text-body-secondary" href="#help-home" data-help="home">Главная и календарь</a>
@@ -60,6 +79,80 @@
                     Дополнительно на встречах используются роли: СтаршийВстречи, СтаршийПоМолитве,
                     ПомощникПоОрганизации, ПомощникПоПитанию — они отмечаются при редактировании встречи.
                 </p>
+            </div>
+        </section>
+
+        <section id="help-videos" class="help-section card shadow-sm mb-4 d-none">
+            <div class="card-header fw-semibold">Видеоинструкции</div>
+            <div class="card-body">
+                <p>
+                    Короткие ролики со скриншотами по основным инструментам сайта для участника
+                    с ролью «СестраБрат». Для компьютера и для телефона — отдельные версии.
+                </p>
+                <p class="small text-body-secondary">
+                    Все имена, телефоны, адреса и другие данные в роликах вымышленные и показаны только для примера.
+                </p>
+
+                <ul class="nav nav-pills mb-3" id="helpVideoTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="help-video-tab-horizontal" data-bs-toggle="pill"
+                                data-bs-target="#help-videos-horizontal" type="button" role="tab"
+                                aria-controls="help-videos-horizontal" aria-selected="true">
+                            Для компьютера
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="help-video-tab-vertical" data-bs-toggle="pill"
+                                data-bs-target="#help-videos-vertical" type="button" role="tab"
+                                aria-controls="help-videos-vertical" aria-selected="false">
+                            Для телефона
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="help-videos-horizontal" role="tabpanel"
+                         aria-labelledby="help-video-tab-horizontal">
+                        <div class="row g-3">
+                            <?php foreach ($helpVideosHorizontal as $video): ?>
+                                <div class="col-md-6">
+                                    <div class="card h-100 shadow-sm overflow-hidden">
+                                        <video class="cms-help-video" controls preload="metadata" playsinline
+                                               poster="<?= e(asset_url('videos/posters/' . $video['file'] . '.jpg')) ?>">
+                                            <source src="<?= e(asset_url('videos/' . $video['file'] . '.mp4')) ?>" type="video/mp4">
+                                            Ваш браузер не поддерживает воспроизведение видео.
+                                        </video>
+                                        <div class="p-3">
+                                            <div class="fw-semibold small"><?= e($video['title']) ?></div>
+                                            <div class="small text-body-secondary"><?= e($video['desc']) ?></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="help-videos-vertical" role="tabpanel"
+                         aria-labelledby="help-video-tab-vertical">
+                        <div class="row g-3">
+                            <?php foreach ($helpVideosVertical as $video): ?>
+                                <div class="col-sm-6 col-lg-4">
+                                    <div class="card h-100 shadow-sm overflow-hidden">
+                                        <video class="cms-help-video cms-help-video-vertical" controls preload="metadata" playsinline
+                                               poster="<?= e(asset_url('videos/posters/' . $video['file'] . '.jpg')) ?>">
+                                            <source src="<?= e(asset_url('videos/' . $video['file'] . '.mp4')) ?>" type="video/mp4">
+                                            Ваш браузер не поддерживает воспроизведение видео.
+                                        </video>
+                                        <div class="p-3">
+                                            <div class="fw-semibold small"><?= e($video['title']) ?></div>
+                                            <div class="small text-body-secondary"><?= e($video['desc']) ?></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
