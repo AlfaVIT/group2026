@@ -204,6 +204,217 @@ class AdminController
         redirect(url('admin'));
     }
 
+    private const WIZARD_STEPS = 5;
+
+    /** Руководство администратора по работе с сайтом (с картинками). */
+    public function guide(): void
+    {
+        view('admin_guide', ['title' => 'Руководство администратора']);
+    }
+
+    /** Черновик мастера регистрации и настройки группы. */
+    private static function wizardDraft(): array
+    {
+        $defaults = [
+            'step' => 1,
+            'name' => '',
+            'is_active' => 1,
+            'registration_open' => 1,
+            'stream_url' => '',
+            'finance_enabled' => 1,
+            'participants_count_mode' => 'present',
+            'meetings_auto_enabled' => 0,
+            'meetings_auto_schedule' => [],
+            'senior_choice' => 'create',
+            'senior_address_term' => 'брат',
+            'senior_name' => '',
+            'senior_email' => '',
+            'senior_password' => '',
+            'senior_password_confirm' => '',
+        ];
+        $saved = $_SESSION['admin_wizard'] ?? [];
+        return array_merge($defaults, is_array($saved) ? $saved : []);
+    }
+
+    private static function saveWizardDraft(array $draft): void
+    {
+        $_SESSION['admin_wizard'] = $draft;
+    }
+
+    /** Мастер: пошаговая регистрация и настройка новой группы. */
+    public function wizard(): void
+    {
+        $stepParam = get_str('step', '');
+        if ($stepParam === 'done') {
+            $result = $_SESSION['admin_wizard_result'] ?? null;
+            if (!$result) {
+                redirect(url('admin', ['tab' => 'groups']));
+            }
+            unset($_SESSION['admin_wizard_result']);
+            $group = Db::fetch('SELECT * FROM groups WHERE id = ?', [(int)$result['group_id']]);
+            $senior = !empty($result['senior_id'])
+                ? Db::fetch('SELECT id, address_term, name, email, login, role FROM users WHERE id = ?', [(int)$result['senior_id']])
+                : null;
+            view('admin_wizard', [
+                'title' => 'Группа создана',
+                'step' => 'done',
+                'data' => [],
+                'errors' => [],
+                'result' => $result,
+                'group' => $group,
+                'senior' => $senior,
+                'weekdayLabels' => [],
+            ]);
+            return;
+        }
+
+        $draft = self::wizardDraft();
+        $step = (int)$draft['step'];
+        if ($stepParam !== '' && ctype_digit($stepParam)) {
+            $step = (int)$stepParam;
+        }
+        $step = max(1, min(self::WIZARD_STEPS, $step));
+        $errors = $_SESSION['admin_wizard_errors'] ?? [];
+        unset($_SESSION['admin_wizard_errors']);
+
+        view('admin_wizard', [
+            'title' => 'Мастер: регистрация и настройка группы',
+            'step' => $step,
+            'data' => $draft,
+            'errors' => $errors,
+            'result' => null,
+            'group' => null,
+            'senior' => null,
+            'weekdayLabels' => [1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'],
+        ]);
+    }
+
+    /** Обработка шагов мастера: далее / назад / отмена / создание. */
+    public function wizardSave(): void
+    {
+        $action = input('action', 'next');
+        if ($action === 'cancel') {
+            unset($_SESSION['admin_wizard'], $_SESSION['admin_wizard_errors'], $_SESSION['admin_wizard_result']);
+            redirect(url('admin', ['tab' => 'groups']));
+        }
+        $draft = self::wizardDraft();
+        if ($action === 'back') {
+            $draft['step'] = max(1, (int)$draft['step'] - 1);
+            self::saveWizardDraft($draft);
+            redirect(url('admin_group_wizard', ['step' => $draft['step']]));
+        }
+
+        $step = max(1, min(self::WIZARD_STEPS, (int)input('step', (string)$draft['step'])));
+        $errors = [];
+
+        if ($step === 1) {
+            $draft['name'] = trim(input('name'));
+            $draft['is_active'] = input('is_active', '0') === '1' ? 1 : 0;
+            if (mb_strlen($draft['name']) < 2) {
+                $errors[] = 'Укажите название группы (не менее 2 символов)';
+            }
+            if (mb_strlen($draft['name']) > 100) {
+                $errors[] = 'Название группы — не длиннее 100 символов';
+            }
+        } elseif ($step === 2) {
+            $choice = input('senior_choice', 'create');
+            $draft['senior_choice'] = in_array($choice, ['create', 'none'], true) ? $choice : 'create';
+            $draft['senior_address_term'] = input('senior_address_term', 'брат');
+            $draft['senior_name'] = trim(input('senior_name'));
+            $draft['senior_email'] = mb_strtolower(trim(input('senior_email')));
+            $draft['senior_password'] = (string)($_POST['senior_password'] ?? '');
+            $draft['senior_password_confirm'] = (string)($_POST['senior_password_confirm'] ?? '');
+            if ($draft['senior_choice'] === 'create') {
+                if (!in_array($draft['senior_address_term'], ADDRESS_TERMS, true)) {
+                    $errors[] = 'Выберите обращение Старшего (брат или сестра)';
+                }
+                if (mb_strlen($draft['senior_name']) < 2) {
+                    $errors[] = 'Укажите имя Старшего (не менее 2 символов)';
+                }
+                $loe = resolve_login_email($draft['senior_email']);
+                if ($loe['error']) {
+                    $errors[] = $loe['error'];
+                } elseif (user_email_taken($loe['email'])
+                    || Db::fetch('SELECT id FROM users WHERE lower(login) = lower(?)', [$loe['login']])) {
+                    $errors[] = 'Пользователь с таким email уже существует';
+                }
+                if (mb_strlen($draft['senior_password']) < 6) {
+                    $errors[] = 'Пароль Старшего должен быть не короче 6 символов';
+                } elseif ($draft['senior_password'] !== $draft['senior_password_confirm']) {
+                    $errors[] = 'Пароли Старшего не совпадают';
+                }
+            }
+        } elseif ($step === 3) {
+            $draft['registration_open'] = input('registration_open', '0') === '1' ? 1 : 0;
+        } elseif ($step === 4) {
+            $draft['stream_url'] = trim(input('stream_url'));
+            $draft['finance_enabled'] = input('finance_enabled', '0') === '1' ? 1 : 0;
+            $mode = input('participants_count_mode', 'present');
+            $draft['participants_count_mode'] = in_array($mode, ['present', 'all'], true) ? $mode : 'present';
+            $draft['meetings_auto_enabled'] = input('meetings_auto_enabled', '0') === '1' ? 1 : 0;
+            $schedule = [];
+            $days = is_array($_POST['meetings_auto_days'] ?? null) ? $_POST['meetings_auto_days'] : [];
+            $times = is_array($_POST['meetings_auto_time'] ?? null) ? $_POST['meetings_auto_time'] : [];
+            foreach ($days as $day) {
+                $dnum = (int)$day;
+                if ($dnum < 1 || $dnum > 7) {
+                    continue;
+                }
+                $time = trim((string)($times[$dnum] ?? ''));
+                if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+                    $time = AUTO_MEETINGS_DEFAULT_TIME;
+                }
+                $schedule[$dnum] = $time;
+            }
+            ksort($schedule);
+            $draft['meetings_auto_schedule'] = $schedule;
+            if ($draft['stream_url'] !== '' && (!filter_var($draft['stream_url'], FILTER_VALIDATE_URL)
+                    || !preg_match('#^https?://#i', $draft['stream_url']))) {
+                $errors[] = 'Ссылка на трансляцию должна начинаться с http:// или https://';
+            }
+        }
+
+        if ($errors) {
+            $draft['step'] = $step;
+            self::saveWizardDraft($draft);
+            $_SESSION['admin_wizard_errors'] = $errors;
+            redirect(url('admin_group_wizard', ['step' => $step]));
+        }
+
+        if ($step < self::WIZARD_STEPS) {
+            $draft['step'] = $step + 1;
+            self::saveWizardDraft($draft);
+            redirect(url('admin_group_wizard', ['step' => $draft['step']]));
+        }
+
+        $res = group_setup_create([
+            'name' => $draft['name'],
+            'is_active' => (bool)$draft['is_active'],
+            'registration_open' => (bool)$draft['registration_open'],
+            'stream_url' => $draft['stream_url'],
+            'finance_enabled' => (bool)$draft['finance_enabled'],
+            'participants_count_mode' => $draft['participants_count_mode'],
+            'meetings_auto_enabled' => (bool)$draft['meetings_auto_enabled'],
+            'meetings_auto_schedule' => $draft['meetings_auto_schedule'],
+            'senior_choice' => $draft['senior_choice'],
+            'senior_address_term' => $draft['senior_address_term'],
+            'senior_name' => $draft['senior_name'],
+            'senior_email' => $draft['senior_email'],
+            'senior_password' => $draft['senior_password'],
+            'senior_password_confirm' => $draft['senior_password_confirm'],
+        ]);
+        if ($res['errors']) {
+            $draft['step'] = self::WIZARD_STEPS;
+            self::saveWizardDraft($draft);
+            $_SESSION['admin_wizard_errors'] = $res['errors'];
+            redirect(url('admin_group_wizard', ['step' => self::WIZARD_STEPS]));
+        }
+        unset($_SESSION['admin_wizard'], $_SESSION['admin_wizard_errors']);
+        $_SESSION['admin_wizard_result'] = $res;
+        set_flash('Группа создана');
+        redirect(url('admin_group_wizard', ['step' => 'done']));
+    }
+
     /** Перевод участников в другую группу (история остаётся в старой группе). */
     public function userMove(): void
     {

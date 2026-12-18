@@ -65,6 +65,9 @@ $routes = [
     'settings'        => ['SettingsController', 'index', ['manage_settings', 'manage_places', 'manage_auto_meetings']],
     'settings_save'   => ['SettingsController', 'save', ['manage_settings', 'manage_auto_meetings', 'manage_site']],
     'admin'           => ['AdminController', 'index', ['manage_groups']],
+    'admin_guide'     => ['AdminController', 'guide', ['manage_groups']],
+    'admin_group_wizard' => ['AdminController', 'wizard', ['manage_groups']],
+    'admin_group_wizard_save' => ['AdminController', 'wizardSave', ['manage_groups']],
     'admin_group_edit' => ['AdminController', 'groupEdit', ['manage_groups']],
     'admin_group_save' => ['AdminController', 'groupSave', ['manage_groups']],
     'admin_group_select' => ['AdminController', 'groupSelect', ['manage_groups']],
@@ -130,7 +133,7 @@ $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 // (?p=logout, ?p=telegram_save, ?p=telegram_webhook) выполнит их без CSRF-метки.
 $postOnly = [
     'logout', 'telegram_save', 'telegram_webhook', 'telegram_send', 'follow_sync',
-    'admin_group_save', 'admin_group_select', 'admin_user_move', 'admin_create', 'admin_promote', 'user_approve',
+    'admin_group_save', 'admin_group_select', 'admin_user_move', 'admin_create', 'admin_promote', 'admin_group_wizard_save', 'user_approve',
     'meeting_save', 'meeting_delete', 'place_save', 'place_delete', 'photo_delete',
     'user_save', 'user_delete', 'attendance_save', 'roles_save',
     'expense_add', 'expense_delete', 'treasury_save', 'treasury_delete', 'expense_t_edit', 'expense_t_del',
@@ -174,7 +177,8 @@ if ($roles === ['public']) {
 
 // Страницы, для которых не нужен выбор группы (платформа, вход, профиль, справка).
 $noGroupPages = [
-    'admin', 'admin_group_edit', 'admin_group_save', 'admin_group_select', 'admin_user_move',
+    'admin', 'admin_guide', 'admin_group_wizard', 'admin_group_wizard_save',
+    'admin_group_edit', 'admin_group_save', 'admin_group_select', 'admin_user_move',
     'admin_create', 'admin_promote',
     'user_approve', 'register', 'login', 'logout', 'forgot', 'reset', 'consent',
     'profile', 'profile_save', 'font_size_save', 'help', 'settings', 'settings_save',
@@ -222,6 +226,7 @@ if ($isPost) {
         'logout' => 'logout',
         'register' => 'register',
         'admin_group_save' => 'groupSave',
+        'admin_group_wizard_save' => 'wizardSave',
         'admin_group_select' => 'groupSelect',
         'admin_user_move' => 'userMove',
         'admin_create' => 'createAdmin',

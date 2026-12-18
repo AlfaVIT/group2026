@@ -1,6 +1,12 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3 mb-0">Администрирование</h1>
-    <span class="small text-body-secondary">Группы, заявки на регистрацию, перевод участников и статистика</span>
+    <div>
+        <h1 class="h3 mb-0">Администрирование</h1>
+        <span class="small text-body-secondary">Группы, заявки на регистрацию, перевод участников, администраторы и статистика</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-info" href="<?= url('admin_guide') ?>">Руководство администратора</a>
+        <a class="btn btn-sm btn-primary" href="<?= url('admin_group_wizard') ?>">Мастер: зарегистрировать группу</a>
+    </div>
 </div>
 
 <ul class="nav nav-tabs mb-4" role="tablist">
@@ -39,8 +45,12 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="text-body-secondary small">
             Каждая группа ведёт свои встречи, места, материалы и казну независимо от других.
+            Новую группу проще всего создать мастером (кнопка вверху).
         </div>
-        <a class="btn btn-sm btn-primary" href="<?= url('admin_group_edit') ?>">Новая группа</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="<?= url('admin_group_edit') ?>">Новая группа (форма)</a>
+            <a class="btn btn-sm btn-primary" href="<?= url('admin_group_wizard') ?>">Мастер: зарегистрировать группу</a>
+        </div>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle">

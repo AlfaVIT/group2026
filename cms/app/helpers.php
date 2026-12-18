@@ -420,6 +420,115 @@ function group_create(string $name, bool $active = true, bool $registrationOpen 
     return $groupId;
 }
 
+/**
+ * Создание группы по итогам мастера регистрации и настройки: группа, её
+ * настройки, статьи расходов и (по желанию) новая учётная запись Старшего.
+ *
+ * @return array{errors: string[], group_id: int, senior_id: int, join_url: string}
+ */
+function group_setup_create(array $input): array
+{
+    $name = trim((string)($input['name'] ?? ''));
+    $isActive = !empty($input['is_active']);
+    $regOpen = !empty($input['registration_open']);
+    $streamUrl = trim((string)($input['stream_url'] ?? ''));
+    $finance = !empty($input['finance_enabled']);
+    $countMode = (string)($input['participants_count_mode'] ?? 'present');
+    if (!in_array($countMode, ['present', 'all'], true)) {
+        $countMode = 'present';
+    }
+    $autoEnabled = !empty($input['meetings_auto_enabled']);
+    $schedule = [];
+    $rawSchedule = is_array($input['meetings_auto_schedule'] ?? null) ? $input['meetings_auto_schedule'] : [];
+    foreach ($rawSchedule as $day => $time) {
+        $d = (int)$day;
+        if ($d < 1 || $d > 7) {
+            continue;
+        }
+        $time = trim((string)$time);
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+            $time = AUTO_MEETINGS_DEFAULT_TIME;
+        }
+        $schedule[$d] = $time;
+    }
+    ksort($schedule);
+
+    $seniorChoice = (string)($input['senior_choice'] ?? 'none') === 'create' ? 'create' : 'none';
+    $address = (string)($input['senior_address_term'] ?? 'брат');
+    $seniorName = trim((string)($input['senior_name'] ?? ''));
+    $seniorEmail = mb_strtolower(trim((string)($input['senior_email'] ?? '')));
+    $seniorPassword = (string)($input['senior_password'] ?? '');
+    $seniorPasswordConfirm = (string)($input['senior_password_confirm'] ?? '');
+    $loe = null;
+
+    $errors = [];
+    if (mb_strlen($name) < 2) {
+        $errors[] = 'Укажите название группы (не менее 2 символов)';
+    }
+    if (mb_strlen($name) > 100) {
+        $errors[] = 'Название группы — не длиннее 100 символов';
+    }
+    if ($streamUrl !== '' && (!filter_var($streamUrl, FILTER_VALIDATE_URL)
+            || !preg_match('#^https?://#i', $streamUrl))) {
+        $errors[] = 'Ссылка на трансляцию должна начинаться с http:// или https://';
+    }
+    if ($seniorChoice === 'create') {
+        if (!in_array($address, ADDRESS_TERMS, true)) {
+            $errors[] = 'Выберите обращение Старшего (брат или сестра)';
+        }
+        if (mb_strlen($seniorName) < 2) {
+            $errors[] = 'Укажите имя Старшего (не менее 2 символов)';
+        }
+        $loe = resolve_login_email($seniorEmail);
+        if ($loe['error']) {
+            $errors[] = $loe['error'];
+        } elseif (user_email_taken($loe['email'])
+            || Db::fetch('SELECT id FROM users WHERE lower(login) = lower(?)', [$loe['login']])) {
+            $errors[] = 'Пользователь с таким email уже существует';
+        }
+        if (mb_strlen($seniorPassword) < 6) {
+            $errors[] = 'Пароль Старшего должен быть не короче 6 символов';
+        } elseif ($seniorPassword !== $seniorPasswordConfirm) {
+            $errors[] = 'Пароли Старшего не совпадают';
+        }
+    }
+    if ($errors) {
+        return ['errors' => $errors, 'group_id' => 0, 'senior_id' => 0, 'join_url' => ''];
+    }
+
+    $groupId = group_create($name, $isActive, $regOpen);
+    group_setting_set($groupId, 'stream_url', $streamUrl);
+    group_setting_set($groupId, 'finance_enabled', $finance ? '1' : '0');
+    group_setting_set($groupId, 'participants_count_mode', $countMode);
+    group_setting_set($groupId, 'meetings_auto_enabled', $autoEnabled ? '1' : '0');
+    group_setting_set($groupId, 'meetings_auto_schedule', json_encode($schedule));
+
+    $seniorId = 0;
+    if ($seniorChoice === 'create') {
+        $seniorId = Db::insert('users', [
+            'address_term' => $address,
+            'name' => $seniorName,
+            'phone' => '',
+            'login' => $loe['login'],
+            'email' => $loe['email'],
+            'password_hash' => password_hash($seniorPassword, PASSWORD_DEFAULT),
+            'role' => 'Старший',
+            'is_active' => 1,
+            'is_approved' => 1,
+            'group_id' => $groupId,
+        ]);
+        group_assign_senior($groupId, $seniorId);
+    }
+
+    $group = Db::fetch('SELECT * FROM groups WHERE id = ?', [$groupId]);
+    return [
+        'errors' => [],
+        'group_id' => $groupId,
+        'senior_id' => $seniorId,
+        'join_url' => $group ? group_join_url($group) : '',
+    ];
+}
+
 /** Назначить старшего группы: новый получает роль «Старший», прежний — «Помощник». */
 function group_assign_senior(int $groupId, int $seniorId): void
 {
