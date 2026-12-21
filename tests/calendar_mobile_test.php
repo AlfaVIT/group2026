@@ -145,6 +145,15 @@ check('кнопка показать/скрыть только на мобиль
     && has($home, 'aria-expanded="false"'));
 check('подписи кнопки для свёрнутого и раскрытого вида',
     has($home, 'Показать календарь') && has($home, 'Скрыть календарь'));
+
+echo "\nЗапоминание состояния календаря (JS)\n";
+$appJs = (string)file_get_contents(dirname(__DIR__) . '/cms/assets/js/app.js');
+check('JS хранит состояние в localStorage', has($appJs, "cms_home_calendar_open") && has($appJs, 'localStorage.setItem(KEY'));
+check('JS восстанавливает открытый календарь', has($appJs, "stored === '1'") && has($appJs, "addClass('show')"));
+check('JS сохраняет открытие и закрытие', has($appJs, 'show.bs.collapse') && has($appJs, 'shown.bs.collapse')
+    && has($appJs, 'hide.bs.collapse') && has($appJs, 'hidden.bs.collapse'));
+check('JS применяется только при наличии блока и кнопки', has($appJs, "var \$cal = \$('#homeCalDays')")
+    && has($appJs, "var \$toggle = \$('.cms-cal-toggle')"));
 check('подсказка про дату скрыта на мобильном', has($home, 'small text-body-secondary d-none d-md-inline'));
 
 echo "\nКалендарь: воскресенье первым днём\n";
