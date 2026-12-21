@@ -112,6 +112,19 @@ if ($gidNow > 0 && ($canViewStats ?? false)) {
             </div>
 
             <div class="col-md-6">
+                <label class="form-label" for="week_starts_on">Первый день недели</label>
+                <?php $weekStartsOn = $weekStartsOn ?? Setting::weekStartsOn((int)$currentGroup['id']); ?>
+                <select class="form-select" id="week_starts_on" name="week_starts_on">
+                    <option value="mon" <?= $weekStartsOn === 'mon' ? 'selected' : '' ?>>Понедельник</option>
+                    <option value="sun" <?= $weekStartsOn === 'sun' ? 'selected' : '' ?>>Воскресенье</option>
+                </select>
+                <div class="form-text">
+                    С какого дня начинаются строки-недели в календаре на главной (в мобильной вёрстке
+                    дни раскладываются по неделям). По умолчанию — понедельник.
+                </div>
+            </div>
+
+            <div class="col-md-6">
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" role="switch" id="finance_enabled"
                            name="finance_enabled" value="1"

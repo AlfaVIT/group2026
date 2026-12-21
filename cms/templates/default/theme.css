@@ -690,6 +690,70 @@ a.cms-cal-cell:hover {
     box-shadow: 0 0 0 2px var(--cms-navy);
 }
 
+/* Мобильная вёрстка календаря: сетка по неделям вместо горизонтальной полосы */
+.cms-cal-weeks {
+    display: none;
+}
+
+.cms-cal-weekday {
+    text-align: center;
+    font-size: .65rem;
+    font-weight: 600;
+    color: #8a7a4d;
+}
+
+.cms-cal-blank {
+    visibility: hidden;
+    border-color: transparent !important;
+    background: transparent !important;
+}
+
+.cms-cal-toggle .when-open {
+    display: none;
+}
+
+.cms-cal-toggle[aria-expanded="true"] .when-open {
+    display: inline;
+}
+
+.cms-cal-toggle[aria-expanded="true"] .when-closed {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .cms-cal-body {
+        padding-top: .5rem;
+        padding-bottom: .5rem;
+    }
+
+    .cms-cal-strip-conteiner {
+        display: none;
+    }
+
+    .cms-cal-weeks {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 3px;
+    }
+
+    .cms-cal-weekday {
+        padding-bottom: 2px;
+    }
+
+    .cms-cal-weeks .cms-cal-cell {
+        min-height: 2.1rem;
+        padding: 4px 0;
+    }
+
+    .cms-cal-weeks .cms-cal-cell .cms-cal-w {
+        display: none;
+    }
+
+    .cms-cal-weeks .cms-cal-cell .cms-cal-d {
+        font-size: .82rem;
+    }
+}
+
 /* --- Текст вечерни (molitva.app) --- */
 
 .cms-vespers-frame {

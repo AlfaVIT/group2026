@@ -409,6 +409,7 @@ function group_create(string $name, bool $active = true, bool $registrationOpen 
     group_setting_set($groupId, 'stream_url', '');
     group_setting_set($groupId, 'finance_enabled', '1');
     group_setting_set($groupId, 'participants_count_mode', 'present');
+    group_setting_set($groupId, 'week_starts_on', 'mon');
     group_setting_set($groupId, 'meetings_auto_enabled', '0');
     group_setting_set($groupId, 'meetings_auto_schedule', '{}');
     foreach (EXPENSE_ARTICLES as $preset) {
@@ -437,6 +438,7 @@ function group_setup_create(array $input): array
     if (!in_array($countMode, ['present', 'all'], true)) {
         $countMode = 'present';
     }
+    $weekStartsOn = (string)($input['week_starts_on'] ?? 'mon') === 'sun' ? 'sun' : 'mon';
     $autoEnabled = !empty($input['meetings_auto_enabled']);
     $schedule = [];
     $rawSchedule = is_array($input['meetings_auto_schedule'] ?? null) ? $input['meetings_auto_schedule'] : [];
@@ -500,6 +502,7 @@ function group_setup_create(array $input): array
     group_setting_set($groupId, 'stream_url', $streamUrl);
     group_setting_set($groupId, 'finance_enabled', $finance ? '1' : '0');
     group_setting_set($groupId, 'participants_count_mode', $countMode);
+    group_setting_set($groupId, 'week_starts_on', $weekStartsOn);
     group_setting_set($groupId, 'meetings_auto_enabled', $autoEnabled ? '1' : '0');
     group_setting_set($groupId, 'meetings_auto_schedule', json_encode($schedule));
 

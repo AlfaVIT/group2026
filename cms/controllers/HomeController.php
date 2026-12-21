@@ -364,6 +364,7 @@ class HomeController
             'label' => $monthNames[$month] . ' ' . $year,
             'weekdays' => $weekdays,
             'meetingDays' => $meetingDays,
+            'weekStartsOn' => Setting::weekStartsOn(),
             'prev' => date('Y-m', $prevTs),
             'next' => date('Y-m', $nextTs),
             'today' => today(),

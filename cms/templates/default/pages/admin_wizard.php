@@ -271,6 +271,14 @@ $autoSchedule = is_array($data['meetings_auto_schedule'] ?? null) ? $data['meeti
                                 </select>
                                 <div class="form-text">Подробнее — в руководстве и справке.</div>
                             </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="wiz_week_start">Первый день недели</label>
+                                <select class="form-select" id="wiz_week_start" name="week_starts_on">
+                                    <option value="mon" <?= ($data['week_starts_on'] ?? '') === 'mon' ? 'selected' : '' ?>>Понедельник</option>
+                                    <option value="sun" <?= ($data['week_starts_on'] ?? '') === 'sun' ? 'selected' : '' ?>>Воскресенье</option>
+                                </select>
+                                <div class="form-text">Начало строк-недель в календаре на главной (мобильная вёрстка).</div>
+                            </div>
                         </div>
                         <hr>
                         <div class="form-check form-switch mb-3">
@@ -341,6 +349,7 @@ $autoSchedule = is_array($data['meetings_auto_schedule'] ?? null) ? $data['meeti
                             'Подсчёт участников' => ($data['participants_count_mode'] ?? '') === 'all'
                                 ? 'Все присутствуют: все + гости − отсутствующие и онлайн'
                                 : 'Все отсутствуют: очно отметившиеся + гости',
+                            'Первый день недели' => ($data['week_starts_on'] ?? '') === 'sun' ? 'Воскресенье' : 'Понедельник',
                             'Автосоздание встреч' => !empty($data['meetings_auto_enabled'])
                                 ? 'Включено' . ($scheduleText ? ': ' . e(implode(', ', $scheduleText)) : ' (дни не выбраны)')
                                 : 'Выключено',

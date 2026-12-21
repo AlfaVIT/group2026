@@ -223,6 +223,7 @@ class AdminController
             'stream_url' => '',
             'finance_enabled' => 1,
             'participants_count_mode' => 'present',
+            'week_starts_on' => 'mon',
             'meetings_auto_enabled' => 0,
             'meetings_auto_schedule' => [],
             'senior_choice' => 'create',
@@ -351,6 +352,7 @@ class AdminController
             $draft['finance_enabled'] = input('finance_enabled', '0') === '1' ? 1 : 0;
             $mode = input('participants_count_mode', 'present');
             $draft['participants_count_mode'] = in_array($mode, ['present', 'all'], true) ? $mode : 'present';
+            $draft['week_starts_on'] = input('week_starts_on', 'mon') === 'sun' ? 'sun' : 'mon';
             $draft['meetings_auto_enabled'] = input('meetings_auto_enabled', '0') === '1' ? 1 : 0;
             $schedule = [];
             $days = is_array($_POST['meetings_auto_days'] ?? null) ? $_POST['meetings_auto_days'] : [];
@@ -394,6 +396,7 @@ class AdminController
             'stream_url' => $draft['stream_url'],
             'finance_enabled' => (bool)$draft['finance_enabled'],
             'participants_count_mode' => $draft['participants_count_mode'],
+            'week_starts_on' => $draft['week_starts_on'],
             'meetings_auto_enabled' => (bool)$draft['meetings_auto_enabled'],
             'meetings_auto_schedule' => $draft['meetings_auto_schedule'],
             'senior_choice' => $draft['senior_choice'],

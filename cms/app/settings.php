@@ -129,6 +129,16 @@ class Setting
         $mode = self::groupOrGlobal($groupId, 'participants_count_mode', 'present');
         return in_array($mode, ['present', 'all'], true) ? $mode : 'present';
     }
+
+    /**
+     * Первый день недели в календаре: 'mon' (понедельник, по умолчанию) или 'sun'.
+     * Настройка группы; в мобильной вёрстке календаря задаёт начало строк-недель.
+     */
+    public static function weekStartsOn(?int $groupId = null): string
+    {
+        $value = self::groupOrGlobal($groupId, 'week_starts_on', 'mon');
+        return $value === 'sun' ? 'sun' : 'mon';
+    }
 }
 
 /** Значение настройки группы (null — ключа нет). */

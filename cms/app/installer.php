@@ -311,6 +311,7 @@ SQL;
         'stream_url' => '',
         'finance_enabled' => '1',
         'participants_count_mode' => 'present',
+        'week_starts_on' => 'mon',
         'meetings_auto_enabled' => '0',
         'meetings_auto_schedule' => '{}',
     ] as $gKey => $gValue) {

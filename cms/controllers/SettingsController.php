@@ -209,6 +209,7 @@ class SettingsController
             'mailFrom' => mail_from(),
             'adminEmail' => Setting::adminEmail(),
             'streamUrl' => Setting::streamUrl($gid),
+            'weekStartsOn' => Setting::weekStartsOn($gid),
             'financeEnabled' => Setting::financeEnabled($gid),
             'backup' => $backup,
             'cronUrl' => $cronUrl,
@@ -419,6 +420,7 @@ class SettingsController
             if (!in_array($countMode, ['present', 'all'], true)) {
                 $countMode = 'present';
             }
+            $weekStartsOn = input('week_starts_on', 'mon') === 'sun' ? 'sun' : 'mon';
             // невыбранный чекбокс браузер не отправляет — это и есть «выключено»
             $financeEnabled = input('finance_enabled') === '1';
             if ($streamUrl !== '' && (!filter_var($streamUrl, FILTER_VALIDATE_URL)
@@ -455,6 +457,7 @@ class SettingsController
             if ($gid > 0) {
                 group_setting_set($gid, 'stream_url', $streamUrl);
                 group_setting_set($gid, 'participants_count_mode', $countMode);
+                group_setting_set($gid, 'week_starts_on', $weekStartsOn);
                 group_setting_set($gid, 'finance_enabled', $financeEnabled ? '1' : '0');
                 // регистрация по ссылке: открыта/закрыта и перегенерация кода
                 if (Auth::can('manage_settings')) {
