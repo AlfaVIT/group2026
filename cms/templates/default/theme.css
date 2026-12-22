@@ -708,18 +708,6 @@ a.cms-cal-cell:hover {
     background: transparent !important;
 }
 
-.cms-cal-toggle .when-open {
-    display: none;
-}
-
-.cms-cal-toggle[aria-expanded="true"] .when-open {
-    display: inline;
-}
-
-.cms-cal-toggle[aria-expanded="true"] .when-closed {
-    display: none;
-}
-
 @media (max-width: 767.98px) {
     .cms-cal-body {
         padding-top: .5rem;

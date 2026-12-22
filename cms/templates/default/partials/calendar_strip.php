@@ -41,34 +41,25 @@ $cellHtml = static function (int $d) use ($strip, $monthKey, $page): string {
             <a class="btn btn-sm btn-outline-secondary" href="<?= e(url($page, ['m' => $strip['next']])) ?>"
                title="Следующий месяц">&raquo;</a>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <span class="small text-body-secondary d-none d-md-inline">нажмите на дату со встречей — сведения ниже</span>
-            <button class="btn btn-sm btn-outline-secondary d-md-none cms-cal-toggle" type="button"
-                    data-bs-toggle="collapse" data-bs-target="#homeCalDays" aria-expanded="false"
-                    aria-controls="homeCalDays">
-                <span class="when-closed">Показать календарь</span><span class="when-open">Скрыть календарь</span>
-            </button>
-        </div>
+        <span class="small text-body-secondary">нажмите на дату со встречей — сведения ниже</span>
     </div>
     <div class="card-body cms-cal-body">
-        <div class="collapse d-md-block" id="homeCalDays">
-            <div class="cms-cal-strip-conteiner">
-                <div class="cms-cal-strip">
-                    <?php for ($d = 1; $d <= $strip['days']; $d++) { echo $cellHtml($d); } ?>
-                </div>
-            </div>
-            <div class="cms-cal-weeks" aria-label="Календарь по неделям: <?= e($strip['label']) ?>">
-                <?php foreach ($weekdayOrder as $wd): ?>
-                    <div class="cms-cal-weekday"><?= e((string)$strip['weekdays'][$wd]) ?></div>
-                <?php endforeach; ?>
-                <?php for ($i = 0; $i < $leading; $i++): ?>
-                    <div class="cms-cal-cell cms-cal-blank" aria-hidden="true"></div>
-                <?php endfor; ?>
+        <div class="cms-cal-strip-conteiner">
+            <div class="cms-cal-strip">
                 <?php for ($d = 1; $d <= $strip['days']; $d++) { echo $cellHtml($d); } ?>
-                <?php for ($i = 0; $i < $trailing; $i++): ?>
-                    <div class="cms-cal-cell cms-cal-blank" aria-hidden="true"></div>
-                <?php endfor; ?>
             </div>
+        </div>
+        <div class="cms-cal-weeks" aria-label="Календарь по неделям: <?= e($strip['label']) ?>">
+            <?php foreach ($weekdayOrder as $wd): ?>
+                <div class="cms-cal-weekday"><?= e((string)$strip['weekdays'][$wd]) ?></div>
+            <?php endforeach; ?>
+            <?php for ($i = 0; $i < $leading; $i++): ?>
+                <div class="cms-cal-cell cms-cal-blank" aria-hidden="true"></div>
+            <?php endfor; ?>
+            <?php for ($d = 1; $d <= $strip['days']; $d++) { echo $cellHtml($d); } ?>
+            <?php for ($i = 0; $i < $trailing; $i++): ?>
+                <div class="cms-cal-cell cms-cal-blank" aria-hidden="true"></div>
+            <?php endfor; ?>
         </div>
     </div>
 </div>

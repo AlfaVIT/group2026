@@ -1188,32 +1188,4 @@
         $date.on('change input', scheduleRefresh);
         $('#date_end').on('change input', scheduleRefresh);
     });
-
-    // Главная: состояние блока календаря запоминаем между перезагрузками (мобильная вёрстка)
-    $(function () {
-        var KEY = 'cms_home_calendar_open';
-        var $cal = $('#homeCalDays');
-        var $toggle = $('.cms-cal-toggle');
-        if (!$cal.length || !$toggle.length) {
-            return;
-        }
-        function remember(open) {
-            $toggle.attr('aria-expanded', open ? 'true' : 'false');
-            try {
-                localStorage.setItem(KEY, open ? '1' : '0');
-            } catch (e) {}
-        }
-        var stored = null;
-        try {
-            stored = localStorage.getItem(KEY);
-        } catch (e) {}
-        if (stored === '1') {
-            $cal.addClass('show');
-            $toggle.attr('aria-expanded', 'true');
-        }
-        $cal.on('show.bs.collapse', function () { remember(true); })
-            .on('shown.bs.collapse', function () { remember(true); })
-            .on('hide.bs.collapse', function () { remember(false); })
-            .on('hidden.bs.collapse', function () { remember(false); });
-    });
 })(jQuery);

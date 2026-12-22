@@ -135,26 +135,21 @@ check('хвостовые пустые ячейки до конца недели
 check('встреча отмечена ссылкой в мобильной сетке', $cal['hasMeetingLinks'] >= 1);
 check('встреча отмечена ссылкой в десктопной полосе', $cal['hasMeetingDesktop'] >= 1);
 
-echo "\nСворачивание блока на мобильных\n";
-check('блок дней сворачивается Bootstrap collapse', has($home, 'id="homeCalDays"')
-    && has($home, 'class="collapse d-md-block" id="homeCalDays"'));
-check('на мобильном блок по умолчанию свёрнут (нет show)', !preg_match('~class="collapse d-md-block show"~', $home));
-check('кнопка показать/скрыть только на мобильном', has($home, 'cms-cal-toggle')
-    && has($home, 'd-md-none cms-cal-toggle')
-    && has($home, 'data-bs-target="#homeCalDays"')
-    && has($home, 'aria-expanded="false"'));
-check('подписи кнопки для свёрнутого и раскрытого вида',
-    has($home, 'Показать календарь') && has($home, 'Скрыть календарь'));
-
-echo "\nЗапоминание состояния календаря (JS)\n";
+echo "\nБлок календаря не сворачивается\n";
+check('нет collapse-обёртки и кнопки сворачивания',
+    !has($home, 'id="homeCalDays"')
+    && !has($home, 'cms-cal-toggle')
+    && !has($home, 'collapse d-md-block')
+    && !has($home, 'Показать календарь'));
+check('подсказка про дату видна и на мобильном', has($home, 'нажмите на дату со встречей'));
+check('мобильная сетка идёт сразу за полосой, без скрывающей обёртки',
+    strpos($home, 'class="cms-cal-strip"') < strpos($home, 'class="cms-cal-weeks"'));
 $appJs = (string)file_get_contents(dirname(__DIR__) . '/cms/assets/js/app.js');
-check('JS хранит состояние в localStorage', has($appJs, "cms_home_calendar_open") && has($appJs, 'localStorage.setItem(KEY'));
-check('JS восстанавливает открытый календарь', has($appJs, "stored === '1'") && has($appJs, "addClass('show')"));
-check('JS сохраняет открытие и закрытие', has($appJs, 'show.bs.collapse') && has($appJs, 'shown.bs.collapse')
-    && has($appJs, 'hide.bs.collapse') && has($appJs, 'hidden.bs.collapse'));
-check('JS применяется только при наличии блока и кнопки', has($appJs, "var \$cal = \$('#homeCalDays')")
-    && has($appJs, "var \$toggle = \$('.cms-cal-toggle')"));
-check('подсказка про дату скрыта на мобильном', has($home, 'small text-body-secondary d-none d-md-inline'));
+check('JS не управляет скрытием календаря',
+    !has($appJs, 'homeCalDays') && !has($appJs, 'cms_home_calendar_open') && !has($appJs, 'cms-cal-toggle'));
+check('подсказка про дату не скрывается на мобильном',
+    has($home, 'small text-body-secondary">нажмите на дату со встречей')
+    && !has($home, 'small text-body-secondary d-none d-md-inline'));
 
 echo "\nКалендарь: воскресенье первым днём\n";
 group_setting_set(1, 'week_starts_on', 'sun');
@@ -174,7 +169,7 @@ check('по умолчанию мобильная сетка скрыта', (boo
 check('есть медиазапрос для мобильных', (bool)preg_match('~@media\s*\(max-width:\s*767\.98px\).*?\.cms-cal-weeks\s*\{[^}]*display:\s*grid~s', $css));
 check('сетка из 7 колонок', (bool)preg_match('~\.cms-cal-weeks\s*\{[^}]*grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)~s', $css));
 check('на мобильном полоса скрыта', (bool)preg_match('~@media\s*\(max-width:\s*767\.98px\).*?\.cms-cal-strip-conteiner\s*\{\s*display:\s*none;~s', $css));
-check('подписи кнопки переключаются по aria-expanded', has($css, '.cms-cal-toggle[aria-expanded="true"] .when-open'));
+check('нет стилей кнопки сворачивания календаря', !has($css, '.cms-cal-toggle'));
 
 echo "\nФорма настроек и мастер\n";
 group_setting_set(1, 'week_starts_on', 'sun');
