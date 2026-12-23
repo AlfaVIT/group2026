@@ -503,7 +503,7 @@ foreach ($attendance as $a) {
         $canViewAttendance = Auth::can('view_attendance');
         $marked = array_values(array_filter($attendance, fn($a) => $a['status'] !== ''));
         $unmarked = array_values(array_filter($attendance, fn($a) => $a['status'] === ''));
-        $stLabels = ['present' => 'Очно', 'online' => 'Онлайн', 'absent' => 'Отсутствует', 'undecided' => 'Не определился'];
+        $stLabels = ['present' => 'Очно', 'online' => 'Онлайн', 'absent' => 'Отсутствует', 'undecided' => 'Пока под вопросом'];
         ?>
         <div class="card shadow-sm mb-4" id="attendance">
             <div class="card-header fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">

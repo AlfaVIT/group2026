@@ -9,7 +9,7 @@ $items = [
     'present' => [$present, 'text-bg-success', 'очно'],
     'online'  => [$online, 'text-bg-info', 'онлайн'],
     'absent'  => [$absent, 'text-bg-danger', 'отсутствуют'],
-    'undecided' => [$undecided, 'text-bg-warning', $undecided === 1 ? 'не определился' : 'не определились'],
+    'undecided' => [$undecided, 'text-bg-warning', 'пока под вопросом'],
 ];
 ?>
 <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">

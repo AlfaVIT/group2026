@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Тест: вариант участия «Не определился» и сохранение причины при любом ответе
+ * Тест: вариант участия «Пока под вопросом» и сохранение причины при любом ответе
  * (php tests/attendance_undecided_test.php).
  *
  * Проверяет статус undecided (в константах, форме, миграции v41), сохранение
@@ -73,8 +73,8 @@ function renderMeetingAs(int $userId, int $meetingId): string
 echo "Подготовка\n";
 install_schema();
 eq('версия схемы', '41', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
-check('статус «Не определился» есть в константах',
-    (ATTENDANCE_STATUSES['undecided'] ?? '') === 'Не определился');
+check('статус «Пока под вопросом» есть в константах',
+    (ATTENDANCE_STATUSES['undecided'] ?? '') === 'Пока под вопросом');
 check('для него задан цвет бейджа', attendance_badge_class('undecided') === 'text-bg-warning');
 
 $senior = addUser(['name' => 'Старший', 'role' => 'Старший', 'login' => 'sen']);
@@ -101,15 +101,15 @@ $row = Db::fetch('SELECT * FROM attendance WHERE meeting_id = ? AND user_id = ?'
 eq('онлайн: причина сохранена', 'Из другого города', (string)$row['reason']);
 
 $err = attendance_save_mark($meetingId, $memberA, 'undecided', 'Уточняю планы');
-eq('«Не определился» с причиной — без ошибок', '', $err);
+eq('«Пока под вопросом» с причиной — без ошибок', '', $err);
 $row = Db::fetch('SELECT * FROM attendance WHERE meeting_id = ? AND user_id = ?', [$meetingId, $memberA]);
-eq('«Не определился»: статус сохранён', 'undecided', (string)$row['status']);
-eq('«Не определился»: причина сохранена', 'Уточняю планы', (string)$row['reason']);
+eq('«Пока под вопросом»: статус сохранён', 'undecided', (string)$row['status']);
+eq('«Пока под вопросом»: причина сохранена', 'Уточняю планы', (string)$row['reason']);
 
 $err = attendance_save_mark($meetingId, $memberB, 'undecided', '');
-eq('«Не определился» без причины разрешён', '', $err);
+eq('«Пока под вопросом» без причины разрешён', '', $err);
 $row = Db::fetch('SELECT * FROM attendance WHERE meeting_id = ? AND user_id = ?', [$meetingId, $memberB]);
-eq('«Не определился»: пустая причина', '', (string)$row['reason']);
+eq('«Пока под вопросом»: пустая причина', '', (string)$row['reason']);
 
 $err = attendance_save_mark($meetingId, $memberB, 'present', '');
 eq('очно без причины разрешено', '', $err);
@@ -125,15 +125,15 @@ echo "\nБлок «Явка участников» на странице вст�
 // для наглядного рендера: А — отсутствует с причиной, Б — не определился с причиной
 attendance_save_mark($meetingId, $memberB, 'undecided', 'Уточняю планы');
 $html = renderMeetingAs($senior, $meetingId);
-check('в форме есть вариант «Не определился»', has($html, 'id="st-undecided"') && has($html, 'value="undecided"'));
-check('в таблице явки показан статус «Не определился»', has($html, 'text-bg-warning">Не определился</span>'));
-check('причина при статусе «Не определился» видна Старшему', has($html, 'Уточняю планы'));
+check('в форме есть вариант «Пока под вопросом»', has($html, 'id="st-undecided"') && has($html, 'value="undecided"'));
+check('в таблице явки показан статус «Пока под вопросом»', has($html, 'text-bg-warning">Пока под вопросом</span>'));
+check('причина при статусе «Пока под вопросом» видна Старшему', has($html, 'Уточняю планы'));
 check('причина при отсутствии видна Старшему', has($html, 'Болею'));
 check('столбец «Время» виден Старшему', has($html, '<th class="text-end">Время</th>'));
 
 $htmlMember = renderMeetingAs($memberB, $meetingId);
 check('обычный участник видит вариант в форме', has($htmlMember, 'id="st-undecided"'));
-check('обычный участник видит статус в таблице', has($htmlMember, 'Не определился'));
+check('обычный участник видит статус в таблице', has($htmlMember, 'Пока под вопросом'));
 check('обычный участник не видит столбец «Причина»', !has($htmlMember, '<th>Причина</th>'));
 check('обычный участник не видит чужую причину', !has($htmlMember, 'Болею'));
 check('обычный участник не видит столбец «Время»', !has($htmlMember, '<th class="text-end">Время</th>'));
@@ -176,7 +176,7 @@ try {
 } catch (Throwable $e) {
     $oldFails = true;
 }
-check('до миграции статус «Не определился» запрещён схемой', $oldFails);
+check('до миграции статус «Пока под вопросом» запрещён схемой', $oldFails);
 
 run_migrations();
 eq('версия схемы после миграции', '41', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
@@ -184,7 +184,7 @@ eq('старые отметки сохранены', 1, (int)Db::value('SELECT C
 $oldRow = Db::fetch('SELECT * FROM attendance WHERE meeting_id = ? AND user_id = ?', [$meetingId, $memberA]);
 eq('старая причина сохранена', 'Старая причина', (string)$oldRow['reason']);
 $err = attendance_save_mark($meetingId, $memberB, 'undecided', 'После миграции');
-eq('после миграции «Не определился» сохраняется', '', $err);
+eq('после миграции «Пока под вопросом» сохраняется', '', $err);
 $newRow = Db::fetch('SELECT * FROM attendance WHERE meeting_id = ? AND user_id = ?', [$meetingId, $memberB]);
 eq('новый статус и причина', 'undecided|После миграции', $newRow['status'] . '|' . $newRow['reason']);
 run_migrations();
