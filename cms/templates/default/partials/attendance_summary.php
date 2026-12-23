@@ -4,15 +4,17 @@ $myStatus = $myAttendance[$meeting['id']] ?? '';
 $present = (int)($statuses['present'] ?? 0);
 $online = (int)($statuses['online'] ?? 0);
 $absent = (int)($statuses['absent'] ?? 0);
+$undecided = (int)($statuses['undecided'] ?? 0);
 $items = [
     'present' => [$present, 'text-bg-success', 'очно'],
     'online'  => [$online, 'text-bg-info', 'онлайн'],
     'absent'  => [$absent, 'text-bg-danger', 'отсутствуют'],
+    'undecided' => [$undecided, 'text-bg-warning', $undecided === 1 ? 'не определился' : 'не определились'],
 ];
 ?>
 <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
     <span class="fw-semibold small text-body-secondary">Явка:</span>
-    <?php if ($present === 0 && $online === 0 && $absent === 0): ?>
+    <?php if ($present === 0 && $online === 0 && $absent === 0 && $undecided === 0): ?>
         <span class="small text-body-secondary">отметок нет</span>
     <?php else: ?>
         <?php foreach ($items as $item): if (!$item[0]) continue; ?>

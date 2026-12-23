@@ -283,6 +283,7 @@ class HomeController
                     'present' => (int)($marked[$m['id']]['present'] ?? 0),
                     'online'  => (int)($marked[$m['id']]['online'] ?? 0),
                     'absent'  => (int)($marked[$m['id']]['absent'] ?? 0),
+                    'undecided' => (int)($marked[$m['id']]['undecided'] ?? 0),
                     'guests'  => count_meeting_guests((string)$m['guests']),
                     'participants' => (int)($participantCounts[(int)$m['id']] ?? 0),
                 ];

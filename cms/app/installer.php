@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS attendance (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status TEXT NOT NULL CHECK (status IN ('present','online','absent')),
+    status TEXT NOT NULL CHECK (status IN ('present','online','absent','undecided')),
     reason TEXT DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (meeting_id, user_id)
@@ -296,7 +296,7 @@ SQL;
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('notify_admin_login', '1')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_enabled', '0')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('meetings_auto_schedule', '{}')");
-    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '40')");
+    $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '41')");
     $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('crypto_ready', '1')");
 
     // группа по умолчанию: с неё начинается любой существующий сайт
@@ -346,7 +346,7 @@ function run_migrations(): void
     }
     try {
         $version = (int)(Db::value('SELECT value FROM settings WHERE key = ?', ['schema_version']) ?? 0);
-        if ($version >= 40) {
+        if ($version >= 41) {
             return;
         }
         if ($version >= 21) {
@@ -369,6 +369,7 @@ function run_migrations(): void
             migrate_v38();
             migrate_v39();
             migrate_v40();
+            migrate_v41();
             return;
         }
 
@@ -533,6 +534,7 @@ function run_migrations(): void
         migrate_v38();
         migrate_v39();
         migrate_v40();
+        migrate_v41();
     } catch (Throwable $e) {
     }
 }
@@ -1056,6 +1058,35 @@ function migrate_v40(): void
 
     Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '40')");
     Db::q("UPDATE settings SET value = '40' WHERE key = 'schema_version'");
+}
+
+/**
+ * v41: новый вариант участия «Не определился» (статус undecided).
+ *
+ * В SQLite CHECK-ограничение нельзя изменить через ALTER TABLE, поэтому
+ * таблица attendance пересобирается с тем же составом полей и расширенным
+ * списком статусов; все существующие отметки сохраняются.
+ */
+function migrate_v41(): void
+{
+    $sql = (string)(Db::value("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'attendance'") ?? '');
+    if ($sql !== '' && strpos($sql, 'undecided') === false) {
+        Db::q('ALTER TABLE attendance RENAME TO attendance_old');
+        Db::q("CREATE TABLE attendance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            status TEXT NOT NULL CHECK (status IN ('present','online','absent','undecided')),
+            reason TEXT DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (meeting_id, user_id)
+        )");
+        Db::q('INSERT INTO attendance (id, meeting_id, user_id, status, reason, updated_at)
+                SELECT id, meeting_id, user_id, status, reason, updated_at FROM attendance_old');
+        Db::q('DROP TABLE attendance_old');
+    }
+    Db::q("INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '41')");
+    Db::q("UPDATE settings SET value = '41' WHERE key = 'schema_version'");
 }
 
 /** v22: токен «запомнить меня» в users (см. Auth::issueRemember). */

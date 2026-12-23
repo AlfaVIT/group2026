@@ -266,7 +266,7 @@ $autoSchedule = is_array($data['meetings_auto_schedule'] ?? null) ? $data['meeti
                                         Все отсутствуют: очно отметившиеся + гости
                                     </option>
                                     <option value="all" <?= ($data['participants_count_mode'] ?? '') === 'all' ? 'selected' : '' ?>>
-                                        Все присутствуют: все участники + гости − отсутствующие и онлайн
+                                        Все присутствуют: все участники + гости − отсутствующие, онлайн и не определившиеся
                                     </option>
                                 </select>
                                 <div class="form-text">Подробнее — в руководстве и справке.</div>
@@ -347,7 +347,7 @@ $autoSchedule = is_array($data['meetings_auto_schedule'] ?? null) ? $data['meeti
                             'Ссылка на трансляцию' => ($data['stream_url'] ?? '') !== '' ? e((string)$data['stream_url']) : '—',
                             'Финансы (казна)' => !empty($data['finance_enabled']) ? 'Включены' : 'Выключены',
                             'Подсчёт участников' => ($data['participants_count_mode'] ?? '') === 'all'
-                                ? 'Все присутствуют: все + гости − отсутствующие и онлайн'
+                                ? 'Все присутствуют: все + гости − отсутствующие, онлайн и не определившиеся'
                                 : 'Все отсутствуют: очно отметившиеся + гости',
                             'Первый день недели' => ($data['week_starts_on'] ?? '') === 'sun' ? 'Воскресенье' : 'Понедельник',
                             'Автосоздание встреч' => !empty($data['meetings_auto_enabled'])

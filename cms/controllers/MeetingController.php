@@ -47,7 +47,7 @@ class MeetingController
         foreach ($rows as $r) {
             $byUser[$r['user_id']] = $r;
         }
-        $order = ['present' => 0, 'online' => 1, 'absent' => 2, '' => 3];
+        $order = ['present' => 0, 'online' => 1, 'absent' => 2, 'undecided' => 3, '' => 4];
         foreach (attendance_eligible() as $u) {
             $row = $byUser[$u['id']] ?? null;
             $status = $row ? $row['status'] : '';
@@ -59,7 +59,7 @@ class MeetingController
                 'status'      => $status,
                 'reason'      => ($row && $canViewAttendance) ? trim((string)$row['reason']) : '',
                 'updated_at'  => $row ? $row['updated_at'] : '',
-                '_order'      => $order[$status] ?? 3,
+                '_order'      => $order[$status] ?? 4,
             ];
         }
         usort($attendance, function ($a, $b) {

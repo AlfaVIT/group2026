@@ -3,9 +3,10 @@
 const ROLES = ['Администратор', 'Старший', 'Помощник', 'Казначей', 'СестраБрат', 'Гость'];
 const MEETING_ROLES = ['СтаршийВстречи', 'СтаршийПоМолитве', 'ПомощникПоОрганизации', 'ПомощникПоПитанию'];
 const ATTENDANCE_STATUSES = [
-    'present' => 'Буду присутствовать',
-    'online'  => 'Буду онлайн',
-    'absent'  => 'Буду отсутствовать',
+    'present'   => 'Буду присутствовать',
+    'online'    => 'Буду онлайн',
+    'absent'    => 'Буду отсутствовать',
+    'undecided' => 'Не определился',
 ];
 const ATTENDANCE_ROLES = ['Администратор', 'Старший', 'Помощник', 'Казначей', 'СестраБрат'];
 // Файлы конспекта встречи. Те же лимиты шаблон отдаёт в браузер, чтобы форма
@@ -1522,10 +1523,36 @@ function attendance_eligible(): array
 function attendance_badge_class(string $status): string
 {
     return [
-        'present' => 'text-bg-success',
-        'online'  => 'text-bg-info',
-        'absent'  => 'text-bg-danger',
+        'present'   => 'text-bg-success',
+        'online'    => 'text-bg-info',
+        'absent'    => 'text-bg-danger',
+        'undecided' => 'text-bg-warning',
     ][$status] ?? 'text-bg-secondary';
+}
+
+/**
+ * Сохраняет отметку участника о явке. Причина сохраняется в базу при любом
+ * ответе, но обязательна только для отсутствия. Возвращает текст ошибки или ''.
+ */
+function attendance_save_mark(int $meetingId, int $userId, string $status, string $reason): string
+{
+    if (!array_key_exists($status, ATTENDANCE_STATUSES)) {
+        return 'Некорректный статус';
+    }
+    $reason = trim($reason);
+    if ($status === 'absent' && $reason === '') {
+        return 'Для отметки об отсутствии укажите причину';
+    }
+    Db::q(
+        'INSERT INTO attendance (meeting_id, user_id, status, reason, updated_at)
+         VALUES (?, ?, ?, ?, datetime(\'now\'))
+         ON CONFLICT(meeting_id, user_id) DO UPDATE SET
+            status = excluded.status,
+            reason = excluded.reason,
+            updated_at = excluded.updated_at',
+        [$meetingId, $userId, $status, $reason]
+    );
+    return '';
 }
 
 function count_meeting_guests(string $guests): int
@@ -1613,7 +1640,7 @@ function attendance_total(): int
  * Число участников встречи по алгоритму из настроек (Setting::participantsCountMode):
  *  - 'present' (по умолчанию) — все отсутствуют: очно отметившиеся + гости;
  *  - 'all' — все присутствуют: все активные участники + гости − отметившиеся
- *    отсутствующими и онлайн.
+ *    отсутствующими, онлайн и не определившимися.
  *
  * @param array<int, array{id: int|string, guests?: string}> $meetings
  * @return array<int, int> id встречи => число участников
@@ -1646,7 +1673,7 @@ function meeting_participants_counts(array $meetings): array
         foreach (Db::fetchAll(
             "SELECT a.meeting_id, COUNT(*) AS cnt
              FROM attendance a JOIN users u ON u.id = a.user_id
-             WHERE a.meeting_id IN ($idsSql) AND a.status IN ('absent', 'online')
+             WHERE a.meeting_id IN ($idsSql) AND a.status IN ('absent', 'online', 'undecided')
                AND u.is_active = 1 AND u.is_approved = 1 AND u.role IN ($ph)$groupSql
              GROUP BY a.meeting_id",
             $roleParams

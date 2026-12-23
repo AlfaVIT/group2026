@@ -113,7 +113,7 @@ Db::q("UPDATE settings SET value = '39' WHERE key = 'schema_version'");
 
 echo "\nМиграция v39 → v40\n";
 run_migrations();
-eq('версия схемы стала 40', '40', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('версия схемы стала 41', '41', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 eq('создана одна группа', 1, (int)Db::value('SELECT COUNT(*) FROM groups'));
 $group = Db::fetch('SELECT * FROM groups ORDER BY id LIMIT 1');
 $gid = (int)$group['id'];
@@ -168,7 +168,7 @@ eq('автосоздание перенесено', '09:30', (string)(auto_meeti
 
 echo "\nПовторная миграция и вход\n";
 run_migrations();
-eq('повторный запуск безопасен', '40', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('повторный запуск безопасен', '41', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 $_SESSION = [];
 Auth::reset();
 check('Администратор входит', Auth::attempt('star', 'secret1'));

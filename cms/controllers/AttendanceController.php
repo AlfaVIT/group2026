@@ -50,20 +50,11 @@ class AttendanceController
             }
         }
 
-        if ($status === 'absent' && $reason === '') {
-            set_flash('Для отметки об отсутствии укажите причину', 'danger');
+        $error = attendance_save_mark($meetingId, $userId, $status, $reason);
+        if ($error !== '') {
+            set_flash($error, 'danger');
             redirect($back);
         }
-
-        Db::q(
-            'INSERT INTO attendance (meeting_id, user_id, status, reason, updated_at)
-             VALUES (?, ?, ?, ?, datetime(\'now\'))
-             ON CONFLICT(meeting_id, user_id) DO UPDATE SET
-                status = excluded.status,
-                reason = excluded.reason,
-                updated_at = excluded.updated_at',
-            [$meetingId, $userId, $status, $status === 'absent' || $status === 'online' ? $reason : '']
-        );
 
         set_flash($status === 'present'
             ? 'Отметка сохранена: буду очно'

@@ -76,7 +76,7 @@ function addUser(array $data): int
 
 echo "Схема и группа по умолчанию\n";
 install_schema();
-eq('версия схемы', '40', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
+eq('версия схемы', '41', (string)Db::value("SELECT value FROM settings WHERE key = 'schema_version'"));
 eq('группа по умолчанию одна', 1, (int)Db::value('SELECT COUNT(*) FROM groups'));
 eq('у группы есть код приглашения', 16, strlen((string)Db::value('SELECT join_code FROM groups WHERE id = 1')));
 foreach (['users', 'places', 'meetings', 'materials', 'treasury_entries', 'treasury_expenses', 'treasury_articles'] as $table) {
