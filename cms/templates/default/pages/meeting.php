@@ -498,8 +498,8 @@ foreach ($attendance as $a) {
         <?php endif; ?>
 
         <?php
-        // Отметившихся видят все участники; причину и список неотметившихся —
-        // только те, кто может смотреть явку (Старший/Помощник).
+        // Отметившихся видят все участники; причину, время отметки и список
+        // неотметившихся — только Старший, Помощник и Администратор.
         $canViewAttendance = Auth::can('view_attendance');
         $marked = array_values(array_filter($attendance, fn($a) => $a['status'] !== ''));
         $unmarked = array_values(array_filter($attendance, fn($a) => $a['status'] === ''));
@@ -522,6 +522,7 @@ foreach ($attendance as $a) {
                             <th>Участник</th>
                             <th>Статус</th>
                             <?php if ($canViewAttendance): ?>
+                                <th>Время</th>
                                 <th>Причина</th>
                             <?php endif; ?>
                         </tr>
@@ -529,7 +530,7 @@ foreach ($attendance as $a) {
                         <tbody>
                         <?php if (!$marked): ?>
                             <tr>
-                                <td colspan="<?= $canViewAttendance ? 3 : 2 ?>" class="text-body-secondary small">
+                                <td colspan="<?= $canViewAttendance ? 4 : 2 ?>" class="text-body-secondary small">
                                     Пока никто не отметился
                                 </td>
                             </tr>
@@ -539,6 +540,8 @@ foreach ($attendance as $a) {
                                 <td class="small"><?= user_link(['id' => (int)$a['user_id'], 'address_term' => $a['address_term'], 'name' => $a['name']]) ?></td>
                                 <td><span class="badge <?= attendance_badge_class($a['status']) ?>"><?= $stLabels[$a['status']] ?? '' ?></span></td>
                                 <?php if ($canViewAttendance): ?>
+                                    <?php $markedTime = utc_datetime_display($a['updated_at'] ?? ''); ?>
+                                    <td class="small text-nowrap"><?= $markedTime !== '' ? e($markedTime) : '—' ?></td>
                                     <td class="small text-body-secondary"><?= e($a['reason']) ?></td>
                                 <?php endif; ?>
                             </tr>

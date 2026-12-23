@@ -1184,6 +1184,20 @@ function visitor_device(string $ua): string
     return $browser . ' · ' . $os;
 }
 
+/**
+ * Время из SQLite datetime('now') (UTC) → местное (Europe/Moscow) для показа:
+ * «дд.мм.гггг чч:мм». Пустая строка — пустой результат.
+ */
+function utc_datetime_display(?string $value): string
+{
+    $value = trim((string)$value);
+    if ($value === '') {
+        return '';
+    }
+    $ts = strtotime($value . ' UTC');
+    return $ts === false ? $value : date('d.m.Y H:i', $ts);
+}
+
 /** Начало периода хранения статистики входов: 6 календарных месяцев, включая текущий. */
 function visits_cutoff(): string
 {
