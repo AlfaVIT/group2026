@@ -522,8 +522,8 @@ foreach ($attendance as $a) {
                             <th>Участник</th>
                             <th>Статус</th>
                             <?php if ($canViewAttendance): ?>
-                                <th>Время</th>
                                 <th>Причина</th>
+                                <th class="text-end">Время</th>
                             <?php endif; ?>
                         </tr>
                         </thead>
@@ -540,9 +540,9 @@ foreach ($attendance as $a) {
                                 <td class="small"><?= user_link(['id' => (int)$a['user_id'], 'address_term' => $a['address_term'], 'name' => $a['name']]) ?></td>
                                 <td><span class="badge <?= attendance_badge_class($a['status']) ?>"><?= $stLabels[$a['status']] ?? '' ?></span></td>
                                 <?php if ($canViewAttendance): ?>
-                                    <?php $markedTime = utc_datetime_display($a['updated_at'] ?? ''); ?>
-                                    <td class="small text-nowrap"><?= $markedTime !== '' ? e($markedTime) : '—' ?></td>
                                     <td class="small text-body-secondary"><?= e($a['reason']) ?></td>
+                                    <?php $markedTime = utc_date_short_display($a['updated_at'] ?? ''); ?>
+                                    <td class="small text-nowrap text-end"><?= $markedTime !== '' ? e($markedTime) : '—' ?></td>
                                 <?php endif; ?>
                             </tr>
                         <?php endforeach; ?>

@@ -1185,17 +1185,22 @@ function visitor_device(string $ua): string
 }
 
 /**
- * Время из SQLite datetime('now') (UTC) → местное (Europe/Moscow) для показа:
- * «дд.мм.гггг чч:мм». Пустая строка — пустой результат.
+ * Дата из SQLite datetime('now') (UTC) → местное (Europe/Moscow) в коротком
+ * виде «ДД ммм» (например, «20 дек»). Пустая строка — пустой результат.
  */
-function utc_datetime_display(?string $value): string
+function utc_date_short_display(?string $value): string
 {
     $value = trim((string)$value);
     if ($value === '') {
         return '';
     }
     $ts = strtotime($value . ' UTC');
-    return $ts === false ? $value : date('d.m.Y H:i', $ts);
+    if ($ts === false) {
+        return $value;
+    }
+    $months = [1 => 'янв', 2 => 'фев', 3 => 'мар', 4 => 'апр', 5 => 'май', 6 => 'июн',
+        7 => 'июл', 8 => 'авг', 9 => 'сен', 10 => 'окт', 11 => 'ноя', 12 => 'дек'];
+    return date('d', $ts) . ' ' . $months[(int)date('n', $ts)];
 }
 
 /** Начало периода хранения статистики входов: 6 календарных месяцев, включая текущий. */

@@ -91,8 +91,9 @@ Db::insert('attendance', [
 ]);
 
 echo "\nПреобразование времени\n";
-eq('UTC → Москва (+3 часа)', '20.12.2026 19:30', utc_datetime_display('2026-12-20 16:30:00'));
-eq('пустое значение', '', utc_datetime_display(''));
+eq('UTC → Москва: день и месяц', '20 дек', utc_date_short_display('2026-12-20 16:30:00'));
+eq('переход через полночь по Москве', '21 дек', utc_date_short_display('2026-12-20 22:15:00'));
+eq('пустое значение', '', utc_date_short_display(''));
 
 echo "\nВидят Старший, Помощник, Администратор\n";
 foreach ([
@@ -101,9 +102,11 @@ foreach ([
     'Администратор' => $admin,
 ] as $roleName => $uid) {
     $html = renderMeetingAs($uid, $meetingId);
-    check($roleName . ': есть столбец «Время»', has($html, '<th>Время</th>'));
-    check($roleName . ': время отметки очно (по Москве)', has($html, '20.12.2026 19:30'));
-    check($roleName . ': время отметки об отсутствии', has($html, '21.12.2026 11:05'));
+    check($roleName . ': есть столбец «Время»', has($html, '<th class="text-end">Время</th>'));
+    check($roleName . ': столбец «Время» справа от причины',
+        has($html, '<th>Причина</th>') && strpos($html, '<th>Причина</th>') < strpos($html, '<th class="text-end">Время</th>'));
+    check($roleName . ': дата отметки очно в формате «ДД ммм»', has($html, '>20 дек</td>'));
+    check($roleName . ': дата отметки об отсутствии', has($html, '>21 дек</td>'));
     check($roleName . ': причина по-прежнему видна', has($html, 'Болеет'));
 }
 
@@ -114,9 +117,9 @@ foreach ([
     'Гость' => $guest,
 ] as $roleName => $uid) {
     $html = renderMeetingAs($uid, $meetingId);
-    check($roleName . ': столбца «Время» нет', !has($html, '<th>Время</th>'));
-    check($roleName . ': времени отметок нет',
-        !has($html, '20.12.2026 19:30') && !has($html, '21.12.2026 11:05'));
+    check($roleName . ': столбца «Время» нет', !has($html, 'Время</th>'));
+    check($roleName . ': дат отметок нет',
+        !has($html, '>20 дек</td>') && !has($html, '>21 дек</td>'));
     check($roleName . ': причина отметки скрыта', !has($html, 'Болеет'));
     check($roleName . ': отметившиеся в таблице есть', has($html, 'Участник') && has($html, 'Очно'));
 }
